@@ -435,25 +435,79 @@ Await `request`, `continue_grant` and `cancel`, or their existing compatibility 
 
 ## Grant continuation and cancellation
 
-Use the latest returned continuation URI and continuation access token with an authenticated client. `continue_grant` and `cancel` accept complete HTTP(S) URLs, including opaque path prefixes and queries, without reconstructing the endpoint from an ID:
+Use the latest returned continuation URI and continuation access token with an authenticated client. `continue_grant` and `cancel` accept complete HTTP(S) URLs, including opaque path prefixes and queries, without reconstructing the endpoint from an ID.
+
+For redirect interaction, generate an unpredictable client nonce with Python's `secrets` module and send it as `interact.finish.nonce` in the initial grant request. Before redirecting the user, save the original nonce, the exact grant endpoint string used for that request, the returned `interact.finish` server nonce, and the complete pending grant response in your protected transaction store.
+
+Match the callback to that stored transaction and check its session deadline. Pass the callback's `hash` and `interact_ref` values after your web framework has URL-decoded them once. The helper does no URL decoding; a `+` in a padded Base64 hash must reach it as `+` (encoded as `%2B` in a query string).
+
+The SHA-256 interaction-hash helpers offer two explicit encodings:
+
+| `encoding` | Representation |
+| --- | --- |
+| `"base64"` | Padded standard Base64; the existing SDK helpers' default |
+| `"base64url"` | Unpadded URL-safe Base64, as specified by [GNAP interaction hashing](https://www.rfc-editor.org/rfc/rfc9635.html#section-4.2.3) |
+
+Configure the encoding for your authorization server and retain that choice with the transaction. The helper accepts only the selected canonical encoding and compares valid hashes in constant time. Endpoint spelling, including its trailing slash and query bytes, is part of the hash input; use the saved initial endpoint throughout recovery.
+
+The following application function verifies the callback before making one continuation request. `pending` is the saved interactive `Grant` response. `claim_completion` is an application-supplied, zero-argument function bound to this transaction: it must atomically persist a completion claim and return `True` only for the first caller. Retain that claim across failures and restarts, and respect the grant's continuation wait before invoking this function.
 
 ```python
+from open_payments_sdk import OpenPaymentsClient
+from open_payments_sdk.gnap_utils.hash import verify_interaction_hash
 from open_payments_sdk.models.auth import InteractRef
 
-# Verify the callback hash and session correlation before using its reference.
-continued = authenticated_client.grants.continue_grant(
-    url=pending.cont.uri,
-    access_token=pending.cont.access_token.value,
-    interact_ref=InteractRef(interact_ref=verified_interaction_ref),
-)
+def continue_after_interaction(
+    key_id,
+    private_key,
+    pending,
+    *,
+    client_nonce,
+    grant_endpoint,
+    interact_ref,
+    received_hash,
+    encoding,
+    claim_completion,
+):
+    interaction = getattr(pending, "interact", None)
+    if interaction is None or not verify_interaction_hash(
+        client_nonce=client_nonce,
+        server_nonce=interaction.finish,
+        interact_ref=interact_ref,
+        grant_endpoint=grant_endpoint,
+        received_hash=received_hash,
+        encoding=encoding,
+    ):
+        raise ValueError("Invalid interaction callback")
 
-# Persist both updated continuation values for the next operation.
-latest = continued.cont
+    with OpenPaymentsClient(keyid=key_id, private_key=private_key) as client:
+        if not claim_completion():
+            raise ValueError("Grant continuation already claimed")
+        return client.grants.continue_grant(
+            url=pending.cont.uri,
+            access_token=pending.cont.access_token.value,
+            interact_ref=InteractRef(interact_ref=interact_ref),
+        )
 ```
 
-For polling, omit `interact_ref` (or pass `None`) to send a signed bodyless POST. Passing `InteractRef()` explicitly sends signed `{}` JSON. The existing `post_grant_continuation_request(interact_ref, continue_uri, access_token)` helper keeps its required model argument and existing JSON behavior. Pending, access-token, subject-only and combined continuation results are returned as `GrantContinueResponse`; retain the new `.cont` URI and token after every response. The application must respect `.cont.wait` when scheduling another continuation request. The SDK does not sleep, poll automatically or retry a failed request.
+Persist the full returned `GrantContinueResponse` and its replacement `.cont` URI, access token and wait before the next operation. A verified callback can still produce a pending or subject-only result; require an issued access token with the necessary permissions before creating a payment. If a dispatched continuation fails, retain the completion claim and reconcile the authorization-server state before another attempt. Hash verification and the in-memory model are not a durable replay store.
 
-To cancel, call `authenticated_client.grants.cancel(latest.uri, latest.access_token.value)`. A successful cancellation returns `None` for the specified HTTP 204 acknowledgement. The existing `delete_grant(req_id, auth_server_endpoint, access_token)` helper retains its conventional `/continue/{id}` URL adapter. Signed continuation and cancellation requests reject redirects without replaying the request.
+For polling, call `continue_grant` from an open client context and omit `interact_ref` (or pass `None`) to send a signed bodyless POST. Passing `InteractRef()` explicitly sends signed `{}` JSON. The existing `post_grant_continuation_request(interact_ref, continue_uri, access_token)` helper keeps its required model argument and existing JSON behavior. Retain the new `.cont` URI and token after every response and respect `.cont.wait` before scheduling another continuation. For a missing `wait`, [GNAP recommends a polling interval of at least five seconds](https://www.rfc-editor.org/rfc/rfc9635.html#section-5). The SDK does not sleep, poll automatically or retry a failed request. Once an interaction reference has been submitted, further polling uses no interaction reference.
+
+Grant cancellation is a separate operation using the latest continuation metadata:
+
+```python
+from open_payments_sdk import OpenPaymentsClient
+
+def cancel_grant(key_id, private_key, continuation):
+    with OpenPaymentsClient(keyid=key_id, private_key=private_key) as client:
+        return client.grants.cancel(
+            url=continuation.uri,
+            access_token=continuation.access_token.value,
+        )
+```
+
+A successful cancellation returns `None` for the specified HTTP 204 acknowledgement. The existing `delete_grant(req_id, auth_server_endpoint, access_token)` helper retains its conventional `/continue/{id}` URL adapter. Signed continuation and cancellation requests reject redirects without replaying the request. Client cleanup releases connections; cancellation remains an explicit application choice. For native async clients, verify the callback and claim the transaction before awaiting `client.grants.continue_grant(...)` or `client.grants.cancel(...)` inside `async with`.
 
 ## Access token rotation and revocation
 
