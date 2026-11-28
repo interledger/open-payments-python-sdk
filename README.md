@@ -20,25 +20,48 @@ An Open Payments server runs two sub-systems, a resource server which exposes AP
 
 The SDK requires cryptography 50.x. Upstream cryptography no longer supports Intel macOS or 32-bit Windows; see its [platform changes](https://cryptography.io/en/50.0.2/changelog/).
 
+## Installation
+
+The distribution is named `open-payments-sdk`; Python imports use `open_payments_sdk`. The SDK requires Python 3.10 or newer. CI tests Python 3.10–3.13 on Ubuntu and Windows; the cryptography platform restrictions above also apply.
+
+Install from this repository using a Python 3.10+ interpreter:
+
+```bash
+git clone https://github.com/interledger/open-payments-python-sdk.git
+cd open-payments-python-sdk
+python -m venv .venv
+```
+
+Activate the virtual environment on macOS or Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+Or in Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+From the repository root, install the SDK into that environment:
+
+```bash
+python -m pip install .
+```
+
+This builds and installs the package with its runtime dependencies. Poetry manages the development tools and optional live-test, browser, example and notebook tools described below.
+
 ## Local development
 
-- Python >= 3.10
+Install [Poetry](https://python-poetry.org/docs/#installation), then select your Python 3.10+ interpreter and install the locked development dependencies from the repository root:
 
-  To install python visit [Python Download](https://www.python.org/downloads/)
-
-- Poetry
-  To install poetry visit [Poetry Documentation](https://python-poetry.org/docs/).
-
-### Installation
-
-1. Activate your virtual environment. No need to create one, Poetry creates one.
-   Read [managing environments in Poetry](https://python-poetry.org/docs/managing-environments/).
-
-2. Install the dependencies in the poetry.lock
-
+```bash
+poetry env use python
+poetry install
 ```
-> poetry install
-```
+
+Poetry creates or uses an isolated environment. Run project commands through `poetry run`; CI uses Poetry 2.5.2. See [managing environments](https://python-poetry.org/docs/managing-environments/) to select a different interpreter.
 
 ## Specifications
 
@@ -93,37 +116,6 @@ poetry install --with notebooks
 ```
 
 On Python versions below 3.11.5, Poetry omits the notebook tooling. The SDK, offline tests, examples, and browser tests continue to support Python 3.10.
-
-## Usage
-
-To use this SDK, you will first need to install it in your project. Currently, you will need to build from source but once it is hosted on PyPi you will be able to install it with `pip`.
-
-```bash
-python3 -m pip install open-payments-python-sdk #currently not setup
-```
-
-## Installing from source
-
-Clone the repository
-
-```bash
-git clone https://github.com/interledger/open-payments-python-sdk.git
-cd open-payments-python-sdk
-```
-
-Build the package
-
-```bash
-poetry build
-```
-
-After running this command, the wheel package will be written to the `dist/` folder in the repo you just cloned
-
-Install it in your project
-
-```bash
-pip install </path/to/>open-payments-python-sdk/dist/open_payments_sdk-0.1.0-py3-none-any.whl
-```
 
 # Initialising the Client
 
