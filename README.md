@@ -511,47 +511,53 @@ A successful cancellation returns `None` for the specified HTTP 204 acknowledgem
 
 ## Access token rotation and revocation
 
-Use the access token's current `manage` URI and `value` with `access_tokens.rotate`. The result is an `AccessTokenRotationResponse` matching the specified `{ "access_token": ... }` envelope, including permitted envelope extensions. Retain the replacement token's value, management URI, permissions and expiry metadata for subsequent operations:
+Use the access token's current `manage` URI and `value` with `access_tokens.rotate`. The result is an `AccessTokenRotationResponse` matching the specified `{ "access_token": ... }` envelope, including permitted envelope extensions. In these application helpers, `current` is an issued `AccessToken` from a grant response or a previous rotation's `.access_token`:
 
 ```python
-current = approved_grant.access_token
-rotated = authenticated_client.access_tokens.rotate(
-    url=current.manage,
-    access_token=current.value,
-)
-current = rotated.access_token
+from open_payments_sdk import OpenPaymentsClient
 
-# Use the replacement credentials when revoking the token.
-authenticated_client.access_tokens.revoke(
-    url=current.manage,
-    access_token=current.value,
-)
+def rotate_access_token(key_id, private_key, current):
+    with OpenPaymentsClient(keyid=key_id, private_key=private_key) as client:
+        return client.access_tokens.rotate(
+            url=current.manage,
+            access_token=current.value,
+        )
+
+def revoke_access_token(key_id, private_key, current):
+    with OpenPaymentsClient(keyid=key_id, private_key=private_key) as client:
+        return client.access_tokens.revoke(
+            url=current.manage,
+            access_token=current.value,
+        )
 ```
+
+After rotation, persist the full returned envelope and use its `.access_token` as the current token. Retain its replacement value, management URI, permissions and expiry metadata before subsequent operations. Coordinate rotation with requests sharing that token. The application controls expiry checks and rotation timing. Revoke only when intended, using the latest token; the two helpers perform separate operations.
 
 Both methods accept complete HTTP(S) URLs, including opaque paths and queries, and send signed bodyless requests. Rotation requires an HTTP 200 response with the envelope; revocation requires HTTP 204 and returns `None` without decoding JSON. Each call uses the supplied credentials. Earlier results remain unchanged, and the SDK does not store replacement tokens, schedule rotation, follow signed redirects or retry.
 
 The compatibility helpers keep their existing parameter names and order: `post_rotate_access_token(token_id, auth_server_endpoint, access_token)` and `delete_access_token(token_id, auth_server_endpoint, access_token)`. They retain the conventional `/token/{id}` URL adapter. The rotation helper now validates the correct response envelope and returns its nested `AccessToken`, preserving its existing Python return type. A bare token response is rejected as invalid protocol data.
 
-`AsyncAccessTokens` supports the same operations with an async transport and existing signing credentials:
+The native async client supports the same operations and result models:
 
 ```python
-import logging
+from open_payments_sdk import AsyncOpenPaymentsClient
 
-from open_payments_sdk import AsyncHttpClient
-from open_payments_sdk.api.async_auth import AsyncAccessTokens
-
-async def rotate_access(key_id, private_key, current):
-    async with AsyncHttpClient(10) as transport:
-        tokens = AsyncAccessTokens(
-            keyid=key_id,
-            private_key=private_key,
-            logger=logging.getLogger(__name__),
-            http_client=transport,
+async def rotate_access_token_async(key_id, private_key, current):
+    async with AsyncOpenPaymentsClient(keyid=key_id, private_key=private_key) as client:
+        return await client.access_tokens.rotate(
+            url=current.manage,
+            access_token=current.value,
         )
-        return await tokens.rotate(current.manage, current.value)
+
+async def revoke_access_token_async(key_id, private_key, current):
+    async with AsyncOpenPaymentsClient(keyid=key_id, private_key=private_key) as client:
+        return await client.access_tokens.revoke(
+            url=current.manage,
+            access_token=current.value,
+        )
 ```
 
-Retain the returned envelope and use its `.access_token` for subsequent calls. To revoke it, use `await tokens.revoke(current.manage, current.value)` while the transport is open. Both compatibility helpers are also awaited and retain their synchronous return types. Closing the transport does not revoke an access token. Cancellation propagates without retry or automatic revocation; if a rotation was dispatched, its outcome may be unknown, so reconcile with the authorization server before attempting another rotation.
+Both helpers await one operation and close their owned transport before returning. `AsyncAccessTokens` remains available from `open_payments_sdk.api.async_auth` for direct use with an async transport. Its compatibility helpers are also awaited and retain their synchronous return types. Closing a client or transport does not revoke an access token. Cancellation propagates without retry or automatic revocation; if a rotation was dispatched, its outcome may be unknown, so reconcile with the authorization server before attempting another rotation.
 
 ## Incoming payment operations
 
@@ -805,19 +811,23 @@ The response requires both `spentReceiveAmount` and `spentDebitAmount`; each can
 
 ## SDK operation errors
 
-Synchronous wallet, grant, token and payment operations raise subclasses of `OpenPaymentsError` from `open_payments_sdk.errors`: `ConfigurationError`, `InputError`, `SigningError`, `TransportError`, `TransportTimeoutError`, `HTTPError` or `ResponseError`. Direct Pydantic model construction and standalone cryptography helpers retain their existing exceptions. A timeout is also a transport error; it does not establish whether the server completed a payment. The SDK does not retry failed calls.
+Synchronous and asynchronous wallet, grant, access token and payment operations raise subclasses of `OpenPaymentsError` from `open_payments_sdk.errors`: `ConfigurationError`, `InputError`, `SigningError`, `TransportError`, `TransportTimeoutError`, `HTTPError` or `ResponseError`. Direct Pydantic model construction and standalone cryptography helpers retain their existing exceptions. A timeout is also a transport error; it does not establish whether the server completed a payment. The SDK does not retry failed calls.
 
 `ResponseError.location` exposes a single untrusted redirect `Location` value for deliberate inspection; ordinary exception diagnostics omit it. HTTPX can reject malformed redirect targets before returning a response, even with its redirects disabled. These failures remain structured errors: `ResponseError` with reason `response_url` for invalid URL parsing, or the existing `TransportError` for native protocol failures. Status and location may be unavailable in those cases.
 
 ```python
-from open_payments_sdk.errors import HTTPError, OpenPaymentsError
+from open_payments_sdk import HTTPError, OpenPaymentsError, UnauthenticatedClient
 
-try:
-    wallet = client.wallet.get_wallet_address("https://wallet.example/alice")
-except HTTPError as error:
-    print(error.operation, error.status)  # Fixed operation name and HTTP status.
-except OpenPaymentsError as error:
-    print(error.kind, error.operation)
+def discover_wallet(wallet_address):
+    try:
+        with UnauthenticatedClient() as client:
+            return client.wallet.get(wallet_address)
+    except HTTPError as error:
+        print(error.operation, error.status)  # Fixed operation name and HTTP status.
+        raise
+    except OpenPaymentsError as error:
+        print(error.kind, error.operation)
+        raise
 ```
 
 Errors expose `operation`, `method`, `url`, `status`, `reason` and `validation_errors`. The URL contains only the origin: user information, path, query and fragment are removed because returned management paths can contain secrets. Validation issues contain schema field/index locations and error types; arbitrary map keys are replaced with `<field>` and rejected values and validator messages are omitted. `ResponseError.reason` distinguishes `unexpected_status`, `json`, `encoding` and `validation` failures. Operations require the pinned success status (`201` for payment/quote creation, `200` for reads and grant/token responses, `204` for cancellations); empty cancellation acknowledgements are not decoded as JSON.
