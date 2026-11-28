@@ -4,7 +4,7 @@ import base64
 import binascii
 
 
-def decode_jwk_coordinate(value, name: str) -> bytes:
+def decode_jwk_coordinate(value: object, name: str) -> bytes:
     if isinstance(value, str) and len(value) == 43:
         try:
             raw = base64.b64decode(

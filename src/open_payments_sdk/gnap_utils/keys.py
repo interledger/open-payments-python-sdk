@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Mapping
 from os import PathLike
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
@@ -26,14 +26,14 @@ from open_payments_sdk.gnap_utils.key_validation import decode_jwk_coordinate
 from open_payments_sdk.models.keys import Key, KeyJwks, KeyPair
 
 KeyFormat = Literal["pem", "file", "base64", "jwk"]
-KeyInput = str | bytes | PathLike[str] | Mapping[str, Any] | BaseModel
+KeyInput = str | bytes | PathLike[str] | Mapping[str, object] | BaseModel
 
 
 def _base64url(value: bytes) -> str:
     return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
 
 
-def _key_id(value: str) -> None:
+def _key_id(value: object) -> None:
     if (
         not isinstance(value, str)
         or not value
@@ -97,7 +97,7 @@ def _pem_input(value: KeyInput, format: KeyFormat, *, private: bool) -> bytes:
     return data
 
 
-def _jwk_input(value: KeyInput, operation: str) -> dict:
+def _jwk_input(value: KeyInput, operation: str) -> dict[str, object]:
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json", exclude_none=True)
     if not isinstance(value, Mapping):
@@ -126,7 +126,7 @@ def _jwk_input(value: KeyInput, operation: str) -> dict:
     return data
 
 
-def _coordinate(data: dict, name: str) -> bytes:
+def _coordinate(data: Mapping[str, object], name: str) -> bytes:
     return decode_jwk_coordinate(data.get(name), name)
 
 
@@ -144,10 +144,10 @@ def load_private_key(
     if format == "jwk":
         if password is not None:
             raise ValueError("password is only supported for PEM-based inputs")
-        data = _jwk_input(value, "sign")
-        public = _coordinate(data, "x")
+        jwk = _jwk_input(value, "sign")
+        public = _coordinate(jwk, "x")
         try:
-            key = Ed25519PrivateKey.from_private_bytes(_coordinate(data, "d"))
+            key = Ed25519PrivateKey.from_private_bytes(_coordinate(jwk, "d"))
         except UnsupportedAlgorithm:
             raise ValueError("Ed25519 is not supported by this runtime") from None
         derived = key.public_key().public_bytes(
@@ -156,29 +156,29 @@ def load_private_key(
         if not hmac.compare_digest(derived, public):
             raise ValueError("JWK x does not match its private key")
         return key
-    data = _pem_input(value, format, private=True)
+    pem = _pem_input(value, format, private=True)
     try:
-        key = serialization.load_pem_private_key(data, password=password)
+        loaded_key = serialization.load_pem_private_key(pem, password=password)
     except (ValueError, TypeError, UnsupportedAlgorithm):
         raise ValueError("Could not load Ed25519 private key PEM") from None
-    if not isinstance(key, Ed25519PrivateKey):
+    if not isinstance(loaded_key, Ed25519PrivateKey):
         raise ValueError("Loaded key is not an Ed25519PrivateKey")
-    return key
+    return loaded_key
 
 
 def load_public_key(value: KeyInput, *, format: KeyFormat) -> Ed25519PublicKey:
     """Load an Ed25519 public key; public JWK inputs must omit private material."""
     if format == "jwk":
-        data = _jwk_input(value, "verify")
-        if "d" in data:
+        jwk = _jwk_input(value, "verify")
+        if "d" in jwk:
             raise ValueError("Public JWK input must not contain private material")
         try:
-            return Ed25519PublicKey.from_public_bytes(_coordinate(data, "x"))
+            return Ed25519PublicKey.from_public_bytes(_coordinate(jwk, "x"))
         except UnsupportedAlgorithm:
             raise ValueError("Ed25519 is not supported by this runtime") from None
-    data = _pem_input(value, format, private=False)
+    pem = _pem_input(value, format, private=False)
     try:
-        key = serialization.load_pem_public_key(data)
+        key = serialization.load_pem_public_key(pem)
     except (ValueError, TypeError, UnsupportedAlgorithm):
         raise ValueError("Could not load Ed25519 public key PEM") from None
     if not isinstance(key, Ed25519PublicKey):
@@ -214,7 +214,7 @@ def key_to_jwk(
     }
     if key_id is not None:
         data["kid"] = key_id
-    if include_private:
+    if include_private and isinstance(key, Ed25519PrivateKey):
         data["d"] = _base64url(
             key.private_bytes(
                 serialization.Encoding.Raw,
@@ -234,7 +234,7 @@ class KeyManager:
         else:
             key_id = str(uuid.uuid4())
         private = Ed25519PrivateKey.generate()
-        public = Key(**key_to_jwk(private, key_id=key_id))
+        public = Key.model_validate(key_to_jwk(private, key_id=key_id))
         return KeyPair(
             jwks=KeyJwks(keys=[public]),
             private_key_pem=private.private_bytes(
