@@ -1,16 +1,12 @@
-# Structured processes
+# One-off Open Payments workflows
 
-The functions in this module support commonly-used payments processes. For anything more complex, or where you wish for greater control, you can fall back to the standard API.
+`OpenPaymentsProcessor` is a synchronous convenience interface for a one-off payment with redirect interaction. It coordinates incoming-payment, quote and outgoing-payment grants and resources. Your application supplies the callback endpoint, protected transaction storage and payment-result reconciliation.
 
-## Standard payment processes
+Use the [standard clients](https://github.com/interledger/open-payments-python-sdk#client-quick-start) for native async I/O or application workflows involving recurring, conditional or split payments. The pause for sender interaction spans application requests; it does not make this processor a Python async interface.
 
-1. **One-off**: a single payment from a sender to a recipient.
-2. **Recurring**: repeated payments from a sender to a recipient.
-3. **Conditional**: a payment whose initiation depends on an application-defined condition.
+## Payment stages
 
-There are additional characteristics as well, such as **split payments** between multiple recipients, which may be required.
-
-Each of these has a common set of steps which are performed on behalf of the corresponding payments actors (cf. https://openpayments.dev/concepts/op-flow/):
+The processor follows these stages:
 
 1. Get the sender's and recipient's wallet address information
 2. Request an _Incoming Payment Grant_
@@ -23,42 +19,33 @@ Each of these has a common set of steps which are performed on behalf of the cor
 9. Request a _Grant Continuation_
 10. Create an _Outgoing Payment_
 
-**NOTE**: Steps 7 and 8 are discontinuous and stateless. This set of convenience functions does **NOT** store your transaction state. That is your responsibility.
+Save the state before redirecting the sender. A later callback handler restores that same transaction and completes it after validating its session and interaction context. The SDK retains state in memory; durable storage belongs to your application.
 
-## Development requirements
+## Application responsibilities
 
-There are several "externalities" necessary to use these functions:
+Before starting a payment:
 
-1. You need to develop some mechanism for storing asynchronous / stateless information (e.g. text files or a database) received during the grant-making process.
-2. This helper signs requests using the configured recipient account, so its wallet address, private key and registered key ID must be available.
-3. Store payment state and the initial outgoing payment grant response before redirecting the sender. Correlate the returned callback with that stored transaction.
-4. Provide a callback endpoint that receives the sender's interaction result and dispatches it for verification and grant continuation.
+1. Configure the recipient signing account with its wallet address, matching private Ed25519 PEM and registered key ID.
+2. Provide a protected store that can save partial state and coordinate attempts across workers and restarts.
+3. Provide a callback endpoint and a session deadline, and bind each callback to the expected stored transaction.
+4. Apply your grant, access-token and quote expiry policy, and schedule continuation according to the returned wait metadata.
 
-Before continuing a grant or creating an outgoing payment, validate the callback against its stored interaction context:
+`complete_payment` verifies the callback's hash against the original client nonce, server finish nonce, interaction reference and initial grant endpoint. It uses the existing padded standard Base64 encoding. See the [interaction-hash profiles](https://github.com/interledger/open-payments-python-sdk#grant-continuation-and-cancellation) for explicit low-level helpers when a provider uses unpadded Base64url.
 
-1. Validate the received `hash` using the original client nonce, server finish nonce, interaction reference and exact grant initiation endpoint.
-2. After payment, validate that the amount - with any transaction fees factored in - has been transferred to the recipient.
-
-Only then should you consider the transaction successfully completed.
+Outgoing creation is an acknowledgement, not proof of receipt. Check the provider's outgoing status and the recipient's received amount before considering the payment complete. Sender fees can make sent and debit amounts differ.
 
 ### Sender and recipient names
 
-Use `OpenPaymentAccount` for signing-account configuration and `PendingPayment` for saved workflow state:
+Use `OpenPaymentAccount` for signing-account configuration and `PendingPayment` for saved workflow state. After registering the public key, load its matching private PKCS8 PEM. Replace the wallet address and key ID below with your values:
 
 ```python
-from open_payments_sdk.process.crud import OpenPaymentsProcessor
+from pathlib import Path
 from open_payments_sdk.process.models import OpenPaymentAccount
 
 account = OpenPaymentAccount(
-    walletAddressUrl=recipient_wallet_address,
-    privateKey=private_key_pem,
-    keyId=key_id,
-)
-processor = OpenPaymentsProcessor(
-    recipient=account,
-    sender=sender_wallet_address,
-    redirect_uri=callback_prefix,
-    http_client=http_client,
+    walletAddressUrl="https://wallet.example/recipient",
+    privateKey=Path("privkey.pem").read_text(encoding="utf-8"),
+    keyId="my-signing-key",
 )
 ```
 
@@ -70,7 +57,38 @@ The processor exposes `sender`, `recipient`, `sender_wallet` and `recipient_wall
 
 Call `processor.close()` when finished, or use the processor as a context manager as shown below. The processor closes its default HTTP transport, including after a constructor failure. A caller-supplied SDK transport, minimal synchronous transport or native `httpx.Client` remains owned by the caller and stays open after processor cleanup. Closing is idempotent, and `processor.is_closed` reports whether its client is closed.
 
+Constructing a new processor fetches the recipient's and sender's wallet metadata. Restoring through `pending_payment=` uses the saved wallet metadata without discovery. This differs from ordinary client construction, which performs no network I/O.
+
 Finish in-flight calls before closing; closing does not cancel them. A closed processor rejects further payment operations before claiming an initiation or completion attempt. Closing does not discard or persist `pending_payment`; save that state separately, including when an operation raises.
+
+### Start and save a payment
+
+This application function takes the configured `account`, sender wallet address, callback prefix, amount in the recipient asset's smallest units, and a `save_state` function. The callback prefix must include its intended path separator or query key, for example `https://app.example/callback/`. Set `http_client` only when supplying a transport you own.
+
+`save_state` must durably store the JSON in the transaction's protected record and report storage failures. The `finally` block saves partial state after initiation errors too. Return the interaction URI to the sender only after state has been saved successfully.
+
+```python
+from open_payments_sdk.process.crud import OpenPaymentsProcessor
+
+def start_payment(
+    account,
+    sender_wallet_address,
+    callback_prefix,
+    amount,
+    save_state,
+    http_client=None,
+):
+    with OpenPaymentsProcessor(
+        recipient=account,
+        sender=sender_wallet_address,
+        redirect_uri=callback_prefix,
+        http_client=http_client,
+    ) as processor:
+        try:
+            return processor.initiate_payment(amount=amount)
+        finally:
+            save_state(processor.pending_payment.model_dump_json(exclude_unset=True))
+```
 
 ### Stored consent and completion attempts
 
@@ -92,17 +110,19 @@ The `redirect_uri` constructor argument remains a callback prefix: the processor
 
 Validated grant responses are retained as snapshots in `pending_payment.incoming_grant` and `pending_payment.quote_grant` before resource creation. Each helper requires an issued access token; a pending grant raises `ValueError` without attempting the incoming payment or quote. Its interaction instructions, continuation credentials and wait remain available in the saved grant for explicit application handling through the standard API. Approved grants retain their token management and expiry metadata even if resource creation fails. These snapshots are omitted from ordinary representations and included in explicit protected state dumps. The helpers do not fall back to a token from an earlier response.
 
+Newly issued access tokens with a nonpositive `expires_in` are rejected before the next resource write. The low-level clients retain the schema's raw expiry metadata; the application tracks elapsed lifetime and schedules any later rotation. The processor preserves continuation waits but does not sleep before `complete_payment`; schedule that call only when the wait has elapsed.
+
 After a validated continuation, `pending_payment.continuation_response` retains a snapshot of the full result, including any issued token and its management URI, permissions and expiry, subject data, and continuation wait. `continue_url` and `continue_id` are updated to the replacement credentials before outgoing creation. These updates are in memory; persist the mutated model when the call returns or raises, including when creation fails. A pending or subject-only continuation raises `ValueError` before creating a payment; its response and replacement continuation credentials remain available for the application's explicit handling. Respect the returned wait before any further continuation request.
 
 Successful creation also stores a snapshot in `pending_payment.outgoing_payment` before returning the payment. Its ID and amounts survive JSON serialization and recovery, and changing the returned payment does not change that snapshot. Old records without these two optional fields still load. These snapshots are omitted from ordinary model representations; explicit dumps contain credentials and payment data and belong in protected storage.
 
 Retaining a result does not reset `completion_started` or make a repeated callback safe to replay. After an HTTP or validation failure, an absent outgoing result does not establish that the provider created no payment. Use the stored context for reconciliation. The processor does not poll pending grants, rotate tokens automatically or restart a failed completion.
 
-The in-process guard synchronizes calls sharing the same pending model. Your application must atomically claim the persisted record before completion to coordinate separate workers, reloaded records or copied models, and retain that durable claim across crashes. The SDK does not provide a database transaction or replay store.
+The in-process guard synchronizes calls sharing the same pending model. Your application must atomically claim the persisted record before completion to coordinate separate workers, reloaded records or copied models, and retain that durable claim across crashes. Use a separate storage claim or lock; `complete_payment` sets the SDK model's `completion_started` flag after validation and before dispatch. The SDK does not provide a database transaction or replay store.
 
 ### Restore saved payment state
 
-Pass a validated `PendingPayment` through the constructor's `pending_payment` argument to continue or reconcile a saved transaction:
+Pass a validated `PendingPayment` through the constructor's `pending_payment` argument to continue or reconcile a saved transaction. The example uses the signing `account` above, `saved_state_json` from your protected store, and the callback's once-decoded `interact_ref` and `received_hash`. Supply your `save_state` function and either a borrowed `http_client` or `None` for the default transport. Bind the callback to the expected session, check its deadline and waits, and atomically claim the durable transaction before entering completion.
 
 ```python
 from open_payments_sdk.process.crud import OpenPaymentsProcessor
@@ -130,23 +150,18 @@ Use the saved canonical wallet IDs for the expected sender and recipient, and su
 
 `processor.pending_payment` is the same model passed by the application, so completion claims and validated response snapshots are available for persistence on success or failure. Incomplete or already-claimed records retain the existing completion checks. Both initiation entry points reject a restored transaction, including partial records; use its saved context for reconciliation rather than starting over. The application remains responsible for validating its session deadline and grant expiry policy before completion and for respecting continuation wait values.
 
-## Architecture decisions
+## Reference IDs
 
-This module is opinionated and implements the process in ways that may conflict with your way of working. If you find this challenging, the API is available to you.
+`PendingPayment.id` is a ULID transaction reference. The unpredictable client nonce is generated separately with `secrets.token_urlsafe(32)` and stored as `client_nonce`. A reference ID does not replace the original nonce in callback verification.
 
-One specific example is that of using [ULIDs](https://github.com/ulid/spec) in preference to UUIDs. ULIDs are prefered as they are:
+## Offline checks
 
-- more memory-efficient than UUIDs, being a 26-character string rather than a 36-character string,
-- lexicographically sortable as each string generated has a temporal sequence,
-- case-insensitive and is URL safe.
+From the repository root, run the processor tests and complete payment-flow scenarios:
 
-This is used in generating reference IDs.
+```bash
+poetry install
+poetry run python -m pytest tests/unit -k processor -ra
+poetry run python -m pytest tests/process/test_payment_flow.py -ra
+```
 
-## Current state of this module
-
-Only one-off payments are currently developed. This note will be updated as progress is made.
-
-## Tests
-
-These modules are used to test the functionality of the API and general utilities in the SDK.
-
+These checks use mock HTTP responses and synthetic keys. They cover initiation, callback rejection, partial-state retention, restoration, completion claims, uncertain outcomes and transport ownership. They provide no live settlement evidence. See the [separate live-test instructions](https://github.com/interledger/open-payments-python-sdk#running-tests) for configured-provider and browser scenarios.
