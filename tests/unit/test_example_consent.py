@@ -64,10 +64,13 @@ def example(monkeypatch, tmp_path, keyid_private_key, op_client, http_mock):
     monkeypatch.setattr(module, "secrets", SimpleNamespace(token_urlsafe=nonce))
     browser = Mock()
     monkeypatch.setattr(module.webbrowser, "open", browser)
+    clock = SimpleNamespace(monotonic=Mock(return_value=100.0), sleep=Mock())
+    monkeypatch.setattr(module, "time", clock, raising=False)
     context = SimpleNamespace(
         module=module,
         http=http_mock,
         browser=browser,
+        clock=clock,
         nonce=nonce,
         constructor=constructor,
         local_calls=[],
@@ -204,6 +207,90 @@ def test_example_closes_its_owned_http_pool(example, monkeypatch, fail):
 
 
 @pytest.mark.parametrize(
+    "wait,elapsed,delay",
+    [
+        (None, 0, None),
+        (0, 0, None),
+        (-1, 0, None),
+        (5, 0, 5),
+        (5, 2, 3),
+        (5, 5, None),
+        (5, 9, None),
+    ],
+)
+def test_example_waits_only_the_remaining_continuation_delay(
+    example, monkeypatch, wait, elapsed, delay
+):
+    initial = copy.deepcopy(FLOW[6])
+    if wait is None:
+        initial["json"]["continue"].pop("wait", None)
+    else:
+        initial["json"]["continue"]["wait"] = wait
+    example.prepare(overrides={6: initial})
+    example.clock.monotonic.side_effect = [100.0, 100.0 + elapsed]
+    grants = example.constructor.return_value.grants
+    original = grants.post_grant_continuation_request
+
+    def continue_grant(**kwargs):
+        if delay is None:
+            example.clock.sleep.assert_not_called()
+        else:
+            example.clock.sleep.assert_called_once_with(delay)
+        return original(**kwargs)
+
+    monkeypatch.setattr(grants, "post_grant_continuation_request", continue_grant)
+
+    assert str(example.module.main().id) == FLOW[-1]["json"]["id"]
+    assert len(example.http.requests) == 9
+    assert example.constructor.return_value.is_closed
+
+
+@pytest.mark.parametrize("subject_only", [False, True])
+def test_example_requires_an_issued_continuation_access_token(example, subject_only):
+    continued = copy.deepcopy(FLOW[7])
+    del continued["json"]["access_token"]
+    if subject_only:
+        continued["json"]["subject"] = {
+            "sub_ids": [{"id": "https://wallet.example/alice", "format": "uri"}]
+        }
+    example.prepare(8, {7: continued})
+
+    with pytest.raises(RuntimeError, match="did not issue an access token"):
+        example.module.main()
+
+    assert len(example.http.requests) == 8
+    assert example.constructor.return_value.is_closed
+    assert example.local_calls[-1][0] == "DELETE"
+
+
+@pytest.mark.parametrize("request_index", [2, 4, 7])
+@pytest.mark.parametrize("expires_in", [0, -1])
+def test_example_rejects_newly_issued_expired_access_tokens(
+    example, request_index, expires_in
+):
+    issued = copy.deepcopy(FLOW[request_index])
+    issued["json"]["access_token"]["expires_in"] = expires_in
+    example.prepare(request_index + 1, {request_index: issued})
+
+    with pytest.raises(RuntimeError, match="expired access token"):
+        example.module.main()
+
+    assert len(example.http.requests) == request_index + 1
+    assert example.constructor.return_value.is_closed
+    assert not example.http.client.is_closed
+
+
+def test_example_accepts_newly_issued_positive_access_token_lifetimes(example):
+    issued = {index: copy.deepcopy(FLOW[index]) for index in (2, 4, 7)}
+    for response in issued.values():
+        response["json"]["access_token"]["expires_in"] = 1
+    example.prepare(overrides=issued)
+
+    assert str(example.module.main().id) == FLOW[-1]["json"]["id"]
+    assert len(example.http.requests) == 9
+
+
+@pytest.mark.parametrize(
     "result",
     [
         {"interact_ref": INTERACT_REF},
@@ -219,7 +306,9 @@ def test_example_closes_its_owned_http_pool(example, monkeypatch, fail):
     ],
 )
 def test_invalid_example_callbacks_never_continue_or_create_outgoing(example, result):
-    example.prepare(7)
+    initial = copy.deepcopy(FLOW[6])
+    initial["json"]["continue"]["wait"] = 30
+    example.prepare(7, {6: initial})
     example.result = result
 
     with pytest.raises(ValueError, match="callback"):
@@ -229,6 +318,7 @@ def test_invalid_example_callbacks_never_continue_or_create_outgoing(example, re
     assert example.local_calls[-1] == ("DELETE", SERVER_URL + "/session/" + SESSION_ID)
     assert example.constructor.return_value.is_closed
     assert not example.http.client.is_closed
+    example.clock.sleep.assert_not_called()
 
 
 def test_example_verifies_the_original_endpoint_after_browser_interaction(example):

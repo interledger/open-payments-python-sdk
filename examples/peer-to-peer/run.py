@@ -3,6 +3,7 @@ import os
 import re
 import secrets
 import sys
+import time
 import webbrowser
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,6 +13,7 @@ import httpx
 from open_payments_sdk.client.client import OpenPaymentsClient
 from open_payments_sdk.gnap_utils.hash import HashManager
 from open_payments_sdk.models.auth import (
+    AccessToken,
     AccessIncoming,
     AccessOutgoing,
     AccessQuote,
@@ -47,6 +49,15 @@ def load_environment():
     from dotenv import load_dotenv
 
     load_dotenv(Path(__file__).parent / ".env")
+
+
+def _issued_access_token(grant) -> AccessToken:
+    token = getattr(grant, "access_token", None)
+    if token is None:
+        raise RuntimeError("Grant did not issue an access token")
+    if token.expires_in is not None and token.expires_in <= 0:
+        raise RuntimeError("Grant issued an expired access token")
+    return token
 
 
 @contextmanager
@@ -146,6 +157,7 @@ def main():
             raise RuntimeError(
                 "Expected a finalized (non-interactive) incoming payment grant"
             )
+        incoming_access_token = _issued_access_token(incoming_payment_grant)
 
         # Step 3: Create the incoming payment. This is where funds will be received.
         incoming_payment = client.incoming_payments.post_create_payment(
@@ -159,7 +171,7 @@ def main():
                 metadata={"description": "From peer-to-peer example script"},
             ),
             resource_server_endpoint=str(receiving_wallet.resourceServer),
-            access_token=incoming_payment_grant.root.access_token.value,
+            access_token=incoming_access_token.value,
         )
 
         logger.info(
@@ -185,6 +197,7 @@ def main():
 
         if not isinstance(quote_grant.root, GrantResponse):
             raise RuntimeError("Expected a finalized (non-interactive) quote grant")
+        quote_access_token = _issued_access_token(quote_grant)
 
         logger.info("Step 4: received quote grant")
 
@@ -197,7 +210,7 @@ def main():
                 method=PaymentMethod.ilp,
             ),
             resource_server_endpoint=str(sending_wallet.resourceServer),
-            access_token=quote_grant.root.access_token.value,
+            access_token=quote_access_token.value,
         )
 
         logger.info("Step 5: created quote %s", str(quote.id))
@@ -265,6 +278,7 @@ def pay_quote_in_session(
 
     if not isinstance(outgoing_payment_grant.root, InteractionInstructionsResponse):
         raise RuntimeError("Expected an interactive outgoing payment grant")
+    continuation_received_at = time.monotonic()
     logger.info("Step 6: received pending outgoing payment grant")
     logger.info(
         "Please navigate to the following URL, to accept the interaction from the sending wallet:"
@@ -288,12 +302,20 @@ def pay_quote_in_session(
     ):
         raise ValueError("Invalid interaction callback; payment was not continued")
 
-    finalized_outgoing_payment_grant = client.grants.post_grant_continuation_request(
+    wait = outgoing_payment_grant.root.cont.wait
+    if wait is not None and wait > 0:
+        remaining = wait - (time.monotonic() - continuation_received_at)
+        if remaining > 0:
+            logger.info("Waiting before grant continuation")
+            time.sleep(remaining)
+
+    continued_grant = client.grants.post_grant_continuation_request(
         interact_ref=InteractRef(interact_ref=interact_ref),
         continue_uri=str(outgoing_payment_grant.root.cont.uri),
         access_token=outgoing_payment_grant.root.cont.access_token.value,
     )
-    logger.info("Step 6 (continued): received finalized outgoing payment grant")
+    outgoing_access_token = _issued_access_token(continued_grant)
+    logger.info("Step 6 (continued): received outgoing payment access token")
 
     # Step 7: Create the outgoing payment on the sending wallet address.
     # This makes a payment from the sender to the incoming payment (over ILP).
@@ -304,7 +326,7 @@ def pay_quote_in_session(
             metadata={"description": "Sent from peer-to-peer example script"},
         ),
         resource_server_endpoint=str(sending_wallet.resourceServer),
-        access_token=finalized_outgoing_payment_grant.access_token.value,
+        access_token=outgoing_access_token.value,
     )
 
     logger.info(
