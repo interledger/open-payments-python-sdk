@@ -3,7 +3,7 @@
 import copy
 from decimal import Decimal
 import json
-from pathlib import Path
+from importlib.resources import files
 
 import pytest
 import yaml
@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from open_payments_sdk.models import auth, common, resource, wallet
 
-SPECS = Path(__file__).parents[2] / "spec"
+SPECS = files("open_payments_sdk") / "_specs"
 AMOUNT = {"value": "1000", "assetCode": "USD", "assetScale": 2}
 WALLET = {
     "id": "https://wallet.example/alice",

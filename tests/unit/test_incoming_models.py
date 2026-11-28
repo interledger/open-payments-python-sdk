@@ -3,7 +3,7 @@
 import copy
 from datetime import date, datetime, timedelta, timezone
 import json
-from pathlib import Path
+from importlib.resources import files
 
 import httpx
 import pytest
@@ -22,7 +22,7 @@ from open_payments_sdk.models.resource import (
 )
 
 SPEC = yaml.safe_load(
-    (Path(__file__).parents[2] / "spec/resource-server.yaml").read_text()
+    (files("open_payments_sdk") / "_specs" / "resource-server.yaml").read_text()
 )
 SCHEMAS = SPEC["components"]["schemas"]
 AMOUNT = {"value": "250", "assetCode": "USD", "assetScale": 2}

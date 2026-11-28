@@ -2,7 +2,7 @@
 
 import copy
 import json
-from pathlib import Path
+from importlib.resources import files
 import traceback
 
 import httpx
@@ -31,7 +31,7 @@ SECRET = "DO-NOT-PRINT-incoming-response-secret"
 AMOUNT = {"value": "250", "assetCode": "USD", "assetScale": 2}
 METHOD = {"type": "ilp", "ilpAddress": "test.receiver", "sharedSecret": SECRET}
 SPEC = yaml.safe_load(
-    (Path(__file__).parents[2] / "spec/resource-server.yaml").read_text()
+    (files("open_payments_sdk") / "_specs" / "resource-server.yaml").read_text()
 )
 
 

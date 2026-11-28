@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import importlib.util
+from importlib.resources import files
 import json
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).parents[2]
+SPECS = files("open_payments_sdk") / "_specs"
 SCRIPT = ROOT / "scripts/sync_specs.py"
 MODULE = importlib.util.spec_from_file_location("spec_sync", SCRIPT)
 sync = importlib.util.module_from_spec(MODULE)
@@ -102,8 +104,8 @@ class GitHub:
         return value
 
 
-def test_checked_in_bundle_matches_the_published_git_blobs_and_all_local_references():
-    manifest, references = sync.check(ROOT / "spec")
+def test_bundled_specifications_match_the_published_git_blobs_and_all_local_references():
+    manifest, references = sync.check(SPECS)
     assert manifest["release"] == RELEASE
     assert manifest["commit"] == COMMIT
     assert manifest["repository"] == REPOSITORY
@@ -115,23 +117,53 @@ def test_checked_in_bundle_matches_the_published_git_blobs_and_all_local_referen
         "wallet-address-server.yaml": "7862e327b8102fee603d52795a9a1f47b0354beb",
     }
     for name, blob in expected.items():
-        data = (ROOT / "spec" / name).read_bytes()
+        data = (SPECS / name).read_bytes()
         assert (
             hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
             == blob
         )
-    assert not (ROOT / "spec/schemas.yaml").exists()
+    assert not (SPECS / "schemas.yaml").is_file()
+
+
+def test_cli_checks_packaged_bundle_from_another_checkout(
+    tmp_path, monkeypatch, capsys
+):
+    checkout = tmp_path / "checkout"
+    script = checkout / "scripts/sync_specs.py"
+    script.parent.mkdir(parents=True)
+    script.write_bytes(SCRIPT.read_bytes())
+    directory = checkout / "src/open_payments_sdk/_specs"
+    directory.mkdir(parents=True)
+    for name in (*sync.FILENAMES, sync.MANIFEST):
+        (directory / name).write_bytes((SPECS / name).read_bytes())
+    module = importlib.util.spec_from_file_location("relocated_spec_sync", script)
+    relocated = importlib.util.module_from_spec(module)
+    module.loader.exec_module(relocated)
+
+    def forbidden(url):
+        raise AssertionError("Offline check attempted a download")
+
+    monkeypatch.setattr(relocated, "download", forbidden)
+    before = snapshot(directory)
+    assert relocated.main(["--check"]) == 0
+    assert snapshot(directory) == before
+    damaged_file = directory / "resource-server.yaml"
+    damaged_file.write_bytes(damaged_file.read_bytes() + b"\n")
+    damaged = snapshot(directory)
+    assert relocated.main([]) == 2
+    assert "does not match its pinned SHA-256" in capsys.readouterr().err
+    assert snapshot(directory) == damaged
 
 
 def test_default_and_explicit_cli_checks_are_offline_and_read_only(monkeypatch, capsys):
-    before = snapshot(ROOT / "spec")
+    before = snapshot(sync.SPEC_DIRECTORY)
 
     def forbidden(url):
         raise AssertionError("Offline check attempted a download")
 
     monkeypatch.setattr(sync, "download", forbidden)
     assert sync.main([]) == sync.main(["--check"]) == 0
-    assert snapshot(ROOT / "spec") == before
+    assert snapshot(sync.SPEC_DIRECTORY) == before
     assert "199 local references" in capsys.readouterr().out
 
 
@@ -386,7 +418,7 @@ def test_explicit_new_pin_updates_provenance_and_lightweight_tags(bundle):
     ],
 )
 def test_invalid_cli_modes_fail_without_network_or_file_changes(monkeypatch, args):
-    before = snapshot(ROOT / "spec")
+    before = snapshot(sync.SPEC_DIRECTORY)
 
     def forbidden(url):
         raise AssertionError("Invalid CLI options attempted a download")
@@ -397,4 +429,4 @@ def test_invalid_cli_modes_fail_without_network_or_file_changes(monkeypatch, arg
     except SystemExit as error:
         result = error.code
     assert result == 2
-    assert snapshot(ROOT / "spec") == before
+    assert snapshot(sync.SPEC_DIRECTORY) == before

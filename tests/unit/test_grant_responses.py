@@ -2,7 +2,7 @@
 
 import copy
 import json
-from pathlib import Path
+from importlib.resources import files
 from types import MappingProxyType
 
 import httpx
@@ -25,7 +25,9 @@ from open_payments_sdk.models.auth import (
     Subject,
 )
 
-SPEC = yaml.safe_load((Path(__file__).parents[2] / "spec/auth-server.yaml").read_text())
+SPEC = yaml.safe_load(
+    (files("open_payments_sdk") / "_specs" / "auth-server.yaml").read_text()
+)
 SCHEMAS = SPEC["components"]["schemas"]
 TOKEN = {
     "value": "access-secret",

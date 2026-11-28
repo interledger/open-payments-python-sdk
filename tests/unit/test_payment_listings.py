@@ -1,7 +1,7 @@
 """Payment-list wire queries and one-page response contracts from the pinned spec."""
 
 import copy
-from pathlib import Path
+from importlib.resources import files
 import traceback
 
 import httpx
@@ -28,7 +28,7 @@ BASE = "https://resource.example/prefix"
 WALLET = "https://wallet.example/alice"
 SECRET = "DO-NOT-PRINT-listing-secret"
 SPEC = yaml.safe_load(
-    (Path(__file__).parents[2] / "spec/resource-server.yaml").read_text()
+    (files("open_payments_sdk") / "_specs" / "resource-server.yaml").read_text()
 )
 
 

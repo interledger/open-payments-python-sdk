@@ -2,7 +2,7 @@
 
 import copy
 import json
-from pathlib import Path
+from importlib.resources import files
 import traceback
 
 import httpx
@@ -35,7 +35,7 @@ RESPONSE = {
     "createdAt": "2026-11-27T14:35:01+02:00",
 }
 SPEC = yaml.safe_load(
-    (Path(__file__).parents[2] / "spec/resource-server.yaml").read_text()
+    (files("open_payments_sdk") / "_specs" / "resource-server.yaml").read_text()
 )
 REQUEST_EXAMPLES = SPEC["paths"]["/quotes"]["post"]["requestBody"]["content"][
     "application/json"

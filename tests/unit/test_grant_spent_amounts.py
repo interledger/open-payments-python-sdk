@@ -2,7 +2,7 @@
 
 import copy
 import json
-from pathlib import Path
+from importlib.resources import files
 import traceback
 
 import httpx
@@ -28,7 +28,7 @@ SECRET = "DO-NOT-PRINT-grant-spent-secret"
 RECEIVE = {"value": "0009007199254740993", "assetCode": "EUR", "assetScale": 3}
 DEBIT = {"value": "18446744073709551615", "assetCode": "USD", "assetScale": 2}
 SPEC = yaml.safe_load(
-    (Path(__file__).parents[2] / "spec/resource-server.yaml").read_text()
+    (files("open_payments_sdk") / "_specs" / "resource-server.yaml").read_text()
 )
 CONTENT = SPEC["paths"]["/outgoing-payment-grant"]["get"]["responses"]["200"][
     "content"

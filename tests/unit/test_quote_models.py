@@ -3,7 +3,7 @@
 import copy
 from datetime import datetime, timezone
 import json
-from pathlib import Path
+from importlib.resources import files
 import subprocess
 import sys
 from types import MappingProxyType
@@ -17,7 +17,7 @@ from open_payments_sdk import load_private_key, verify_request_signature
 from open_payments_sdk.models.resource import Amount, PaymentMethod, Quote, QuoteRequest
 
 SPEC = yaml.safe_load(
-    (Path(__file__).parents[2] / "spec/resource-server.yaml").read_text()
+    (files("open_payments_sdk") / "_specs" / "resource-server.yaml").read_text()
 )
 SCHEMAS = SPEC["components"]["schemas"]
 REQUEST_EXAMPLES = SPEC["paths"]["/quotes"]["post"]["requestBody"]["content"][

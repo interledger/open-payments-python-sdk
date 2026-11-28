@@ -1,7 +1,7 @@
 """Public incoming-payment entry points using complete returned resource URLs."""
 
 import copy
-from pathlib import Path
+from importlib.resources import files
 from types import SimpleNamespace
 import traceback
 
@@ -43,7 +43,7 @@ PAYLOAD = {
 }
 ROUTES = [(False, "get"), (False, "get_public"), (True, "get_public")]
 SPEC = yaml.safe_load(
-    (Path(__file__).parents[2] / "spec/resource-server.yaml").read_text()
+    (files("open_payments_sdk") / "_specs" / "resource-server.yaml").read_text()
 )
 EXAMPLES = SPEC["components"]["schemas"]["incoming-payment-without-access-token"][
     "examples"

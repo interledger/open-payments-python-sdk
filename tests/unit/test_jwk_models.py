@@ -3,7 +3,7 @@
 import base64
 import copy
 import json
-from pathlib import Path
+from importlib.resources import files
 from unittest.mock import Mock
 
 import pytest
@@ -21,7 +21,7 @@ from open_payments_sdk.models.wallet import (
     Use,
 )
 
-SPECS = Path(__file__).parents[2] / "spec"
+SPECS = files("open_payments_sdk") / "_specs"
 # RFC 8037 appendix A.2 / RFC 8032 section 7.1, test 1.
 JWK = {
     "kid": "key-1",

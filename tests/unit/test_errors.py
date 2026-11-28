@@ -3,7 +3,7 @@
 import logging
 import traceback
 from dataclasses import FrozenInstanceError
-from pathlib import Path
+from importlib.resources import files
 
 import httpx
 import pytest
@@ -657,7 +657,7 @@ def test_success_status_expectations_match_the_pinned_specifications():
     }
     declared = {name: (method, status) for name, method, status, call in OPERATIONS}
     verified = set()
-    root = Path(__file__).parents[2] / "spec"
+    root = files("open_payments_sdk") / "_specs"
     for filename in (
         "auth-server.yaml",
         "resource-server.yaml",

@@ -1,7 +1,7 @@
 """Token management at complete returned URIs, with typed rotation envelopes."""
 
 import copy
-from pathlib import Path
+from importlib.resources import files
 import traceback
 
 import httpx
@@ -29,7 +29,9 @@ TOKEN = {
     "access": [],
     "expires_in": 0,
 }
-SPEC = yaml.safe_load((Path(__file__).parents[2] / "spec/auth-server.yaml").read_text())
+SPEC = yaml.safe_load(
+    (files("open_payments_sdk") / "_specs" / "auth-server.yaml").read_text()
+)
 
 
 def public_key(keys):

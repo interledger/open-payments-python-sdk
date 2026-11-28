@@ -20,7 +20,9 @@ API = "https://api.github.com/repos/interledger/open-payments-specifications"
 RAW = "https://raw.githubusercontent.com/interledger/open-payments-specifications"
 FILENAMES = ("auth-server.yaml", "resource-server.yaml", "wallet-address-server.yaml")
 MANIFEST = "manifest.json"
-SPEC_DIRECTORY = Path(__file__).resolve().parents[1] / "spec"
+SPEC_DIRECTORY = (
+    Path(__file__).resolve().parents[1] / "src" / "open_payments_sdk" / "_specs"
+)
 MAX_DOWNLOAD = 5 * 1024 * 1024
 
 
@@ -106,7 +108,7 @@ def read_manifest(directory):
             object_pairs_hook=_json_mapping,
         )
     except (OSError, UnicodeError, ValueError):
-        raise SpecError("Cannot read a valid spec/manifest.json") from None
+        raise SpecError("Cannot read a valid specification manifest.json") from None
     validate_manifest(manifest)
     return manifest
 
@@ -198,7 +200,7 @@ def _check_inventory(directory, *, allow_legacy=False):
         path.suffix in (".yaml", ".yml") and path.name not in allowed
         for path in directory.iterdir()
     ):
-        raise SpecError("spec/ contains an unpinned YAML file")
+        raise SpecError("Specification bundle contains an unpinned YAML file")
 
 
 def check(directory=SPEC_DIRECTORY):

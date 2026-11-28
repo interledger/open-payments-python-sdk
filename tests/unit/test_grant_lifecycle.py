@@ -2,7 +2,7 @@
 
 import copy
 import json
-from pathlib import Path
+from importlib.resources import files
 import time
 import traceback
 
@@ -34,7 +34,9 @@ TOKEN = {
     "access": [],
 }
 SUBJECT = {"sub_ids": [{"id": "https://wallet.example/alice", "format": "uri"}]}
-SPEC = yaml.safe_load((Path(__file__).parents[2] / "spec/auth-server.yaml").read_text())
+SPEC = yaml.safe_load(
+    (files("open_payments_sdk") / "_specs" / "auth-server.yaml").read_text()
+)
 SECRET = "DO-NOT-PRINT-continuation-secret"
 
 

@@ -7,16 +7,38 @@ of `interledger/open-payments-specifications`, pinned to commit
 
 | File | Contract |
 | --- | --- |
-| `auth-server.yaml` | Authorization grants, interaction and token management |
-| `resource-server.yaml` | Incoming payments, outgoing payments and quotes |
-| `wallet-address-server.yaml` | Wallet discovery and public keys |
+| [auth-server.yaml](../src/open_payments_sdk/_specs/auth-server.yaml) | Authorization grants, interaction and token management |
+| [resource-server.yaml](../src/open_payments_sdk/_specs/resource-server.yaml) | Incoming payments, outgoing payments and quotes |
+| [wallet-address-server.yaml](../src/open_payments_sdk/_specs/wallet-address-server.yaml) | Wallet discovery and public keys |
 
-[manifest.json](manifest.json) records the repository, release tag, immutable
+[manifest.json](../src/open_payments_sdk/_specs/manifest.json) records the repository, release tag, immutable
 commit, upstream paths and SHA-256 of each exact file. All documents declare
 OpenAPI 3.1.0 and API version 1.5.1. Each is self-contained; the older local
 `schemas.yaml` duplicate is no longer needed. Upstream license metadata remains
 in the files. These are development inputs for model generation and contract
 tests; this synchronization step does not regenerate SDK models.
+
+The single bundle lives in `src/open_payments_sdk/_specs/` and is included in
+source distributions and wheels. Installed applications can read it without a
+checkout or network access using the standard library:
+
+```python
+from importlib.resources import files
+import hashlib
+import json
+
+specifications = files("open_payments_sdk") / "_specs"
+manifest = json.loads((specifications / "manifest.json").read_text(encoding="utf-8"))
+for name, entry in manifest["files"].items():
+    data = (specifications / name).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == entry["sha256"]
+```
+
+Use resource access rather than assuming a filesystem location; the same code
+works when the wheel is imported as a ZIP archive. Treat installed copies as
+read-only. The development sync command below updates the bundle in this
+checkout and requires the development dependencies; it does not modify an
+installed SDK.
 
 Git attributes preserve upstream specification bytes across platforms and keep
 the manifest/shell entry point in LF form. Do not format the vendored YAML;

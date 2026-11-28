@@ -3,7 +3,7 @@
 import copy
 from datetime import datetime, timezone
 import json
-from pathlib import Path
+from importlib.resources import files
 
 import httpx
 import pytest
@@ -25,7 +25,9 @@ URI_FIELDS = ("id", "authServer", "resourceServer", "cardService")
 
 def contract():
     return yaml.safe_load(
-        (Path(__file__).parents[2] / "spec/wallet-address-server.yaml").read_text()
+        (
+            files("open_payments_sdk") / "_specs" / "wallet-address-server.yaml"
+        ).read_text()
     )["components"]["schemas"]["wallet-address"]
 
 
