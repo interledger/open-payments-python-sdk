@@ -117,24 +117,51 @@ poetry install --with notebooks
 
 On Python versions below 3.11.5, Poetry omits the notebook tooling. The SDK, offline tests, examples, and browser tests continue to support Python 3.10.
 
-# Initialising the Client
+## Client quick start
 
-To create a client you can do so by importing the `OpenPaymentsClient` defined in the [`client`](./src/open_payments_sdk/client/client.py) module and instantiating it.
+Import client classes from `open_payments_sdk`:
+
+| Operations | Synchronous client | Native async client |
+| --- | --- | --- |
+| Public wallet metadata, keys and incoming payments | `UnauthenticatedClient` | `AsyncUnauthenticatedClient` |
+| Grants, access tokens and authenticated payment operations | `OpenPaymentsClient` | `AsyncOpenPaymentsClient` |
+
+Start with [public discovery](#public-discovery) if you only need public data. For authenticated operations, register an Ed25519 public key with your wallet provider and load its matching unencrypted private PKCS8 PEM. Use the registered public key's `kid` as `keyid`.
+
+This example reads wallet metadata and requests permission to create and read incoming payments. Replace the wallet address and key ID with your registered values, and put your existing private PEM at `privkey.pem`:
 
 ```python
-from open_payments_sdk.client.client import OpenPaymentsClient
+from pathlib import Path
+from open_payments_sdk import OpenPaymentsClient
 
-with open("privkey.pem","r",encoding="utf_8") as privkey:
-    private_key = privkey.read()
+wallet_address = "https://wallet.example/alice"
+private_key = Path("privkey.pem").read_text(encoding="utf-8")
 
-op_client = OpenPaymentsClient(
-    keyid="27b4f8d2-746c-4522-b3f0-874ca15bfe65",
+with OpenPaymentsClient(
+    keyid="my-signing-key",
     private_key=private_key,
-    client_wallet_address="https://wallet.example/alice",
-)
+) as client:
+    wallet = client.wallet.get(wallet_address)
+    grant = client.grants.request(
+        url=str(wallet.authServer),
+        grant_request={
+            "client": {"walletAddress": str(wallet.id)},
+            "access_token": {
+                "access": [
+                    {
+                        "type": "incoming-payment",
+                        "actions": ["create", "read"],
+                        "identifier": str(wallet.id),
+                    }
+                ]
+            }
+        },
+    )
 ```
 
-Create the client with the private PEM and the matching public key's registered `kid`.
+The wallet read is public; the initial grant request is signed and contains an explicit wallet-address identity object. The response may contain an issued access token or require interaction. Retain its continuation credentials and handle the returned state before creating a payment; see [grant requests](#initial-grant-requests) and [grant continuation](#grant-continuation-and-cancellation). The example requests permissions without creating a payment, and exits the client context to close its owned transport.
+
+For an async application, use `async with AsyncOpenPaymentsClient(...)` and await resource methods; see the [authenticated async example](#authenticated-async-client). Construction itself performs no network requests or key generation. See [client configuration and lifecycle](#client-configuration-and-lifecycle) for transport injection and ownership.
 
 ## Ed25519 keys
 
@@ -142,20 +169,14 @@ Create the client with the private PEM and the matching public key's registered 
 
 ```python
 from open_payments_sdk import KeyManager, key_to_jwk, load_private_key, load_public_key
-from open_payments_sdk.client.client import OpenPaymentsClient
 
 key_pair = KeyManager().generate_key_pair(key_id="my-signing-key")
 private_key = load_private_key(key_pair.private_key_pem, format="pem")
 public_jwk = key_to_jwk(private_key, key_id=key_pair.jwks.keys[0].kid)
 public_key = load_public_key(public_jwk, format="jwk")
-
-# These are the values accepted by the existing OpenPaymentsClient constructor.
-op_client = OpenPaymentsClient(
-    keyid=key_pair.jwks.keys[0].kid,
-    private_key=key_pair.private_key_pem,
-    client_wallet_address="https://wallet.example/alice",
-)
 ```
+
+Generate keys during key setup and register their public material before use. For later requests, load the existing private PEM as in the quick start. The client accepts `key_pair.private_key_pem` and the matching `key_pair.jwks.keys[0].kid` after registration.
 
 Both loaders require an explicit format and return native `cryptography` Ed25519 keys. The client constructor continues to accept a PEM string. The same loader/conversion methods are available on `KeyManager`, and the existing `load_ed25519_private_key_from_pem()` method remains available.
 
@@ -855,30 +876,6 @@ assert spent.model_dump() == {
 }
 ```
 
-## Wallets
-
-You can use the created client to interact with the resource server. In this case we will use it to interact with a wallet address to get the wallet address details and jwks.json
-
-```python
-#get wallet address
-wallet_address_details = op_client.wallet.get_wallet_address("https://ilp.interledger-test.dev/elijahokellosalary")
-
-# Response
-{'id': AnyUrl('https://ilp.interledger-test.dev/elijahokellosalary'), 'publicName': 'elijahokellosalary', 'assetCode': AssetCode(root='USD'), 'assetScale': AssetScale(root=2), 'authServer': AnyUrl('https://auth.interledger-test.dev/'), 'resourceServer': AnyUrl('https://ilp.interledger-test.dev/')}
-
-```
-
-Get Wallet jwks
-
-```python
-#get wallet jwks
-wallet_jwks = op_client.wallet.get_keys("https://ilp.interledger-test.dev/elijahokellosalary")
-
-# Response
-{'keys': []}
-
-```
-
 ## Grants
 
 Every `GrantRequest` requires a client identity. Use `ClientWalletAddress` for a wallet object, or `ClientDirectedIdentity` with a public JWK for a non-interactive grant. The existing wallet URI string remains supported; the specification marks that string form deprecated. Object identities may include `ClientDisplay` with optional `name`, `uri` and `logo_uri`, including a `data:` image URI. Identity and display objects reject unknown fields and cannot combine `walletAddress` with `jwk`.
@@ -923,13 +920,4 @@ Response models accept the wire `continue` name or legacy `cont` without changin
 
 `InteractRef()` serializes to an empty continuation request for polling; provide `interact_ref` after completed interaction. `AccessTokenRotationResponse` models the `{ "access_token": ... }` rotation envelope.
 
-You can use the created client to request a grant from the authorization server. In this case we will use it to request a grant for an incoming payment resource. Check the [fixtures](./tests/conftest.py) file to see the request body.
-
-```python
-wallet = op_client.wallet.get_wallet_address("https://ilp.interledger-test.dev/5c327379")
-grant_response = op_client.grants.post_grant_request(grant_request=grant_req_dto,auth_server_endpoint=str(wallet.authServer))
-
-# Response
-{'access_token': {'access': [{'actions': ['create', 'read'], 'identifier': 'https://ilp.interledger-test.dev/5c327379', 'type': 'incoming-payment'}], 'value': '2E6F040D518B6F1A0883', 'manage': 'https://auth.interledger-test.dev/token/dad85db0-804d-4778-bf78-33eb5f81d86e', 'expires_in': 600}, 'continue': {'access_token': {'value': '3A088F83D39BDCDEC995'}, 'uri': 'https://auth.interledger-test.dev/continue/d2bb7a46-8cd9-4dde-83e2-821353b50579'}}
-
-```
+See [initial grant requests](#initial-grant-requests) for request examples and the `post_grant_request` compatibility adapter.
