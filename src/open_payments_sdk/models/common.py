@@ -17,7 +17,7 @@ from pydantic import (
     TypeAdapter,
     field_validator,
 )
-from pydantic.json_schema import SkipJsonSchema
+from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
 from rfc3986_validator import validate_rfc3986
 
 UINT64_MAX = 2**64 - 1
@@ -45,7 +45,7 @@ PageSize: TypeAlias = Annotated[int, Field(strict=True, ge=1, le=100)]
 _URI_ADAPTER = TypeAdapter(AnyUrl)
 
 
-def _uri_string(value):
+def _uri_string(value: object) -> str:
     if isinstance(value, AnyUrl):
         value = str(value)
     if not isinstance(value, str):
@@ -64,7 +64,7 @@ UriString: TypeAlias = Annotated[
 ]
 
 
-def _date_time(value):
+def _date_time(value: object) -> datetime | str:
     if isinstance(value, datetime):
         offset = value.utcoffset()
         if offset is not None and offset.total_seconds() % 60:
@@ -82,11 +82,11 @@ def _date_time(value):
 ProtocolDateTime: TypeAlias = Annotated[AwareDatetime, BeforeValidator(_date_time)]
 
 
-def _is_none(value):
+def _is_none(value: object) -> bool:
     return value is None
 
 
-def _without_default(schema):
+def _without_default(schema: JsonSchemaValue) -> None:
     schema.pop("default", None)
 
 
@@ -134,7 +134,7 @@ class PageInfo(BaseModel):
 
     @field_validator("startCursor", "endCursor", mode="before")
     @classmethod
-    def reject_null_cursor(cls, value):
+    def reject_null_cursor(cls, value: object) -> object:
         if value is None:
             raise ValueError("cursor may be omitted but must not be null")
         return value
