@@ -1,15 +1,16 @@
 """Shared public JWK fields without changing legacy metadata field types."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from enum import Enum
+from typing import Any
 
+import pydantic
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     JsonValue,
     field_validator,
-    model_serializer,
     model_validator,
 )
 
@@ -33,7 +34,7 @@ class PublicJwk(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def public_material_only(cls, value):
+    def public_material_only(cls, value: object) -> object:
         if isinstance(value, BaseModel):
             value = value.model_dump(mode="json")
         if isinstance(value, Mapping) and "d" in value:
@@ -42,25 +43,27 @@ class PublicJwk(BaseModel):
 
     @field_validator("x")
     @classmethod
-    def valid_coordinate(cls, value):
+    def valid_coordinate(cls, value: str) -> str:
         decode_jwk_coordinate(value, "x")
         return value
 
     @field_validator("alg", "use", "kty", "crv", mode="before", check_fields=False)
     @classmethod
-    def metadata_strings(cls, value):
+    def metadata_strings(cls, value: object) -> str:
         if isinstance(value, Enum):
             value = value.value
         if not isinstance(value, str):
             raise ValueError("Public JWK metadata must be strings")
         return value
 
-    @model_serializer(mode="wrap")
+    @pydantic.model_serializer(mode="wrap")
     def serialize_public_material(self, handler):
+        # type: (pydantic.SerializerFunctionWrapHandler) -> Any
+        # A runtime return annotation would replace the model's serialization schema.
         # Also guard deliberate Pydantic construction/copy or extra-dict edits.
         if "d" in self.__dict__ or "d" in (self.__pydantic_extra__ or {}):
             raise ValueError("Public JWK must not contain private material")
         return handler(self)
 
-    def __repr_args__(self):
+    def __repr_args__(self) -> Iterable[tuple[str | None, Any]]:
         return ((name, value) for name, value in super().__repr_args__() if name != "d")

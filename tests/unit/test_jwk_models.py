@@ -39,11 +39,12 @@ MODELS = [Key, JsonWebKey]
 
 @pytest.mark.parametrize("file", ["auth-server.yaml", "wallet-address-server.yaml"])
 @pytest.mark.parametrize("model", MODELS)
-def test_public_jwk_schema_matches_pinned_contract(file, model):
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+def test_public_jwk_schema_matches_pinned_contract(file, model, mode):
     expected = yaml.safe_load((SPECS / file).read_text())["components"]["schemas"][
         "json-web-key"
     ]
-    actual = model.model_json_schema()
+    actual = model.model_json_schema(mode=mode)
     assert set(actual["required"]) == set(expected["required"]) == set(JWK)
     for name in ("alg", "kty", "crv", "use"):
         field = actual["properties"][name]
