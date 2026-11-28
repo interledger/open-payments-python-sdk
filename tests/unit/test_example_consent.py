@@ -16,7 +16,9 @@ import httpx
 import pytest
 from pydantic import AnyUrl
 
+from open_payments_sdk import OpenPaymentsClient
 from open_payments_sdk.errors import HTTPError
+import open_payments_sdk.http as transport_module
 
 ROOT = Path(__file__).parents[2]
 FLOW = json.loads((ROOT / "tests/fixtures/peer_to_peer.json").read_text())["responses"]
@@ -122,6 +124,8 @@ def test_verified_example_completes_the_nine_request_flow_without_logging_creden
 
     assert str(payment.id) == FLOW[-1]["json"]["id"]
     assert len(example.http.requests) == 9
+    assert example.constructor.return_value.is_closed
+    assert not example.http.client.is_closed
     example.nonce.assert_called_once_with(32)
     finish = json.loads(example.http.requests[6].content)["interact"]["finish"]
     assert finish["uri"] == "http://localhost:3999/callback/" + SESSION_ID
@@ -152,6 +156,53 @@ def test_verified_example_completes_the_nine_request_flow_without_logging_creden
         assert value not in caplog.text
 
 
+@pytest.mark.parametrize("request_index", range(9))
+def test_example_closes_client_after_each_request_failure(example, request_index):
+    example.prepare(
+        request_index + 1,
+        {request_index: {"status": 503, "json": {"error": "uncertain"}}},
+    )
+
+    with pytest.raises(HTTPError):
+        example.module.main()
+
+    assert len(example.http.requests) == request_index + 1
+    assert example.constructor.return_value.is_closed
+    assert not example.http.client.is_closed
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_example_closes_its_owned_http_pool(example, monkeypatch, fail):
+    example.prepare(
+        9, {8: {"status": 503, "json": {"error": "uncertain"}}} if fail else None
+    )
+    monkeypatch.setattr(example.module, "OpenPaymentsClient", OpenPaymentsClient)
+    natives = []
+
+    def respond(request):
+        example.http.requests.append(request)
+        return example.http.responses.popleft()
+
+    def factory(**options):
+        native = httpx.Client(transport=httpx.MockTransport(respond), **options)
+        monkeypatch.setattr(native, "close", Mock(wraps=native.close))
+        natives.append(native)
+        return native
+
+    monkeypatch.setattr(transport_module, "Client", factory)
+
+    if fail:
+        with pytest.raises(HTTPError):
+            example.module.main()
+    else:
+        assert str(example.module.main().id) == FLOW[-1]["json"]["id"]
+
+    assert len(example.http.requests) == 9
+    assert len(natives) == 1 and natives[0].is_closed
+    natives[0].close.assert_called_once_with()
+    assert not example.http.client.is_closed
+
+
 @pytest.mark.parametrize(
     "result",
     [
@@ -176,6 +227,8 @@ def test_invalid_example_callbacks_never_continue_or_create_outgoing(example, re
 
     assert len(example.http.requests) == 7
     assert example.local_calls[-1] == ("DELETE", SERVER_URL + "/session/" + SESSION_ID)
+    assert example.constructor.return_value.is_closed
+    assert not example.http.client.is_closed
 
 
 def test_example_verifies_the_original_endpoint_after_browser_interaction(example):

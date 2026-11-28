@@ -107,108 +107,108 @@ def main():
         sys.exit(1)
     private_key = key_path.read_text(encoding="utf-8")
 
-    client = OpenPaymentsClient(
+    with OpenPaymentsClient(
         keyid=key_id,
         private_key=private_key,
         client_wallet_address=client_wallet_address,
-    )
+    ) as client:
 
-    # Step 1: Get the sending and receiving wallet addresses
-    sending_wallet = client.wallet.get_wallet_address(sending_wallet_address)
-    receiving_wallet = client.wallet.get_wallet_address(receiving_wallet_address)
+        # Step 1: Get the sending and receiving wallet addresses
+        sending_wallet = client.wallet.get_wallet_address(sending_wallet_address)
+        receiving_wallet = client.wallet.get_wallet_address(receiving_wallet_address)
 
-    logger.info("Step 1: wallet discovery complete")
+        logger.info("Step 1: wallet discovery complete")
 
-    # Step 2: Get a grant for the incoming payment, so we can create the incoming
-    # payment on the receiving wallet address
-    incoming_payment_grant = client.grants.post_grant_request(
-        grant_request=GrantRequest(
-            access_token=GrantRequestAccessToken(
-                access=[
-                    AccessIncoming(
-                        type=TypeIncoming.incoming_payment,
-                        actions=[
-                            ActionIncoming.read,
-                            ActionIncoming.complete,
-                            ActionIncoming.create,
-                        ],
-                    )
-                ]
+        # Step 2: Get a grant for the incoming payment, so we can create the incoming
+        # payment on the receiving wallet address
+        incoming_payment_grant = client.grants.post_grant_request(
+            grant_request=GrantRequest(
+                access_token=GrantRequestAccessToken(
+                    access=[
+                        AccessIncoming(
+                            type=TypeIncoming.incoming_payment,
+                            actions=[
+                                ActionIncoming.read,
+                                ActionIncoming.complete,
+                                ActionIncoming.create,
+                            ],
+                        )
+                    ]
+                ),
+                client=client_wallet_address,
             ),
-            client=client_wallet_address,
-        ),
-        auth_server_endpoint=str(receiving_wallet.authServer),
-    )
-
-    logger.info("Step 2: received incoming payment grant")
-
-    if not isinstance(incoming_payment_grant.root, GrantResponse):
-        raise RuntimeError(
-            "Expected a finalized (non-interactive) incoming payment grant"
+            auth_server_endpoint=str(receiving_wallet.authServer),
         )
 
-    # Step 3: Create the incoming payment. This is where funds will be received.
-    incoming_payment = client.incoming_payments.post_create_payment(
-        payment=IncomingPaymentRequest(
-            walletAddress=str(receiving_wallet.id),
-            incomingAmount=Amount(
-                value="1000",
-                assetCode=receiving_wallet.assetCode,
-                assetScale=receiving_wallet.assetScale,
+        logger.info("Step 2: received incoming payment grant")
+
+        if not isinstance(incoming_payment_grant.root, GrantResponse):
+            raise RuntimeError(
+                "Expected a finalized (non-interactive) incoming payment grant"
+            )
+
+        # Step 3: Create the incoming payment. This is where funds will be received.
+        incoming_payment = client.incoming_payments.post_create_payment(
+            payment=IncomingPaymentRequest(
+                walletAddress=str(receiving_wallet.id),
+                incomingAmount=Amount(
+                    value="1000",
+                    assetCode=receiving_wallet.assetCode,
+                    assetScale=receiving_wallet.assetScale,
+                ),
+                metadata={"description": "From peer-to-peer example script"},
             ),
-            metadata={"description": "From peer-to-peer example script"},
-        ),
-        resource_server_endpoint=str(receiving_wallet.resourceServer),
-        access_token=incoming_payment_grant.root.access_token.value,
-    )
+            resource_server_endpoint=str(receiving_wallet.resourceServer),
+            access_token=incoming_payment_grant.root.access_token.value,
+        )
 
-    logger.info(
-        "Step 3: created incoming payment on receiving wallet address %s",
-        str(incoming_payment.id),
-    )
+        logger.info(
+            "Step 3: created incoming payment on receiving wallet address %s",
+            str(incoming_payment.id),
+        )
 
-    # Step 4: Get a quote grant, so we can create a quote on the sending wallet address
-    quote_grant = client.grants.post_grant_request(
-        grant_request=GrantRequest(
-            access_token=GrantRequestAccessToken(
-                access=[
-                    AccessQuote(
-                        type=TypeQuote.quote,
-                        actions=[ActionQuote.create, ActionQuote.read],
-                    )
-                ]
+        # Step 4: Get a quote grant, so we can create a quote on the sending wallet address
+        quote_grant = client.grants.post_grant_request(
+            grant_request=GrantRequest(
+                access_token=GrantRequestAccessToken(
+                    access=[
+                        AccessQuote(
+                            type=TypeQuote.quote,
+                            actions=[ActionQuote.create, ActionQuote.read],
+                        )
+                    ]
+                ),
+                client=client_wallet_address,
             ),
-            client=client_wallet_address,
-        ),
-        auth_server_endpoint=str(sending_wallet.authServer),
-    )
+            auth_server_endpoint=str(sending_wallet.authServer),
+        )
 
-    if not isinstance(quote_grant.root, GrantResponse):
-        raise RuntimeError("Expected a finalized (non-interactive) quote grant")
+        if not isinstance(quote_grant.root, GrantResponse):
+            raise RuntimeError("Expected a finalized (non-interactive) quote grant")
 
-    logger.info("Step 4: received quote grant")
+        logger.info("Step 4: received quote grant")
 
-    # Step 5: Create a quote — gives an indication of how much it costs to pay
-    # into the incoming payment
-    quote = client.quotes.post_create_quote(
-        quote=QuoteRequest(
-            walletAddress=str(sending_wallet.id),
-            receiver=str(incoming_payment.id),
-            method=PaymentMethod.ilp,
-        ),
-        resource_server_endpoint=str(sending_wallet.resourceServer),
-        access_token=quote_grant.root.access_token.value,
-    )
+        # Step 5: Create a quote — gives an indication of how much it costs to pay
+        # into the incoming payment
+        quote = client.quotes.post_create_quote(
+            quote=QuoteRequest(
+                walletAddress=str(sending_wallet.id),
+                receiver=str(incoming_payment.id),
+                method=PaymentMethod.ilp,
+            ),
+            resource_server_endpoint=str(sending_wallet.resourceServer),
+            access_token=quote_grant.root.access_token.value,
+        )
 
-    logger.info("Step 5: created quote %s", str(quote.id))
+        logger.info("Step 5: created quote %s", str(quote.id))
 
-    return pay_quote(
-        client,
-        sending_wallet,
-        quote,
-        callback_url=callback_url,
-        callback_server_url=callback_server_url,
-    )
+        return pay_quote(
+            client,
+            sending_wallet,
+            quote,
+            callback_url=callback_url,
+            callback_server_url=callback_server_url,
+        )
 
 
 def pay_quote(client, sending_wallet, quote, *, callback_url, callback_server_url):
