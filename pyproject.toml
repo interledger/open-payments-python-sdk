@@ -1,14 +1,24 @@
 [project]
 name = "open-payments-sdk"
 version = "0.1.0"
-description = "Python SDK implementation for open-payments API"
+description = "Synchronous and asynchronous Python SDK for Open Payments"
+readme = "README.md"
 authors = [
     {name = "Yiannis Giannelos",email = "johngiannelos@gmail.com"},
     {name = "Elijah Okello", email = "elijahokello90@gmail.com"},
     {name = "Kasweka Michael Mukoko", email = "kaswekamukoko@gmail.com"}
 ]
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13"
+]
 dependencies = [
     "httpx (>=0.28.1,<0.29.0)",
     "anyio (>=4.16.0,<5.0.0)",
@@ -20,9 +30,17 @@ dependencies = [
     "rfc3986-validator (>=0.1.1,<0.2.0)"
 ]
 
+[project.urls]
+Documentation = "https://github.com/interledger/open-payments-python-sdk#readme"
+Repository = "https://github.com/interledger/open-payments-python-sdk"
+Issues = "https://github.com/interledger/open-payments-python-sdk/issues"
+
 [build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
+requires = ["poetry-core>=2.2.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+packages = [{include = "open_payments_sdk", from = "src"}]
 
 [tool.poetry.group.dev.dependencies]
 ipdb = "^0.13.13"

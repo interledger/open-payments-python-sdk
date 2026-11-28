@@ -65,9 +65,9 @@ Poetry creates or uses an isolated environment. Run project commands through `po
 
 ## Specifications
 
-The development contract baseline is pinned to Open Payments v1.5.1 with release, commit and SHA-256 provenance. Run `poetry run python scripts/sync_specs.py --check` to verify the local files without network access. See [specification synchronization](spec/README.md) for explicit restore/update commands.
+The development contract baseline is pinned to Open Payments v1.5.1 with release, commit and SHA-256 provenance. Run `poetry run python scripts/sync_specs.py --check` to verify the local files without network access. See [specification synchronization](https://github.com/interledger/open-payments-python-sdk/blob/main/spec/README.md) for explicit restore/update commands.
 
-Updating an existing integration? The [migration guide](docs/migration.md) maps supported helper names to URL-based operations and explains return-shape, validation, client-lifetime and saved-state compatibility.
+Updating an existing integration? The [migration guide](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/migration.md) maps supported helper names to URL-based operations and explains return-shape, validation, client-lifetime and saved-state compatibility.
 
 ## Running tests
 
