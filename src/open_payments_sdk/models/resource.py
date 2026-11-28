@@ -1,7 +1,7 @@
 from enum import Enum
 from collections.abc import Mapping
 import re
-from typing import Annotated, TypeAlias
+from typing import Annotated, TypeAlias, TypeVar
 
 from pydantic import (
     AliasChoices,
@@ -21,7 +21,7 @@ from pydantic import (
 )
 
 from .common import (
-    Amount,
+    Amount as Amount,
     Cursor,
     Omittable,
     PageInfo,
@@ -70,7 +70,7 @@ class PaymentListQuery(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def one_direction(cls, value):
+    def one_direction(cls, value: object) -> object:
         if isinstance(value, Mapping):
             first, last = value.get("first"), value.get("last")
         elif isinstance(value, cls):
@@ -110,7 +110,7 @@ class _JsonResourceModel(BaseModel):
 class _ResourceModel(_JsonResourceModel):
     @field_validator("*", mode="before")
     @classmethod
-    def reject_explicit_null(cls, value):
+    def reject_explicit_null(cls, value: object) -> object:
         if value is None:
             raise ValueError("field may be omitted but must not be null")
         return value
@@ -118,16 +118,17 @@ class _ResourceModel(_JsonResourceModel):
 
 _Metadata: TypeAlias = dict[StrictStr, JsonValue]
 _RECEIVER_PATTERN = r"^(https|http)://(.+)/incoming-payments/(.+)$"
+_ReceiverUrl = TypeVar("_ReceiverUrl", bound=AnyUrl)
 
 
-def _receiver_uri(value):
+def _receiver_uri(value: object) -> str:
     value = _URI_STRING_ADAPTER.validate_python(value)
     if not re.search(_RECEIVER_PATTERN, value):
         raise ValueError("receiver must be an HTTP(S) incoming-payment URI")
     return value
 
 
-def _receiver_path(value):
+def _receiver_path(value: _ReceiverUrl) -> _ReceiverUrl:
     if not re.search(r"/incoming-payments/.+", value.path or ""):
         raise ValueError("receiver path must identify an incoming payment")
     return value
@@ -166,7 +167,7 @@ class IlpPaymentMethod(_ResourceModel):
     )
 
 
-def _unique_methods(value):
+def _unique_methods(value: list[IlpPaymentMethod]) -> list[IlpPaymentMethod]:
     identities = [
         (method.type, method.ilpAddress, method.sharedSecret) for method in value
     ]
@@ -308,7 +309,7 @@ class QuoteRequest(_ResourceModel):
 
     @model_validator(mode="before")
     @classmethod
-    def one_amount_direction(cls, value):
+    def one_amount_direction(cls, value: object) -> object:
         if (
             isinstance(value, Mapping)
             and value.get("receiveAmount") is not None
@@ -405,7 +406,7 @@ class OutgoingPaymentRequest(OutgoingPaymentBase):
 
     @model_validator(mode="before")
     @classmethod
-    def one_creation_source(cls, value):
+    def one_creation_source(cls, value: object) -> object:
         if isinstance(value, Mapping):
             quote = value.get("quoteId") is not None
             incoming = value.get("incomingPayment") is not None
