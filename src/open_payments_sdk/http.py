@@ -3,7 +3,16 @@
 from contextlib import contextmanager
 from math import isfinite
 from threading import Lock
-from typing import Any, Callable, Protocol, Sequence, TypeVar, overload
+from typing import (
+    Any,
+    Callable,
+    Iterator,
+    Protocol,
+    Sequence,
+    TypedDict,
+    TypeVar,
+    overload,
+)
 from urllib.parse import unquote_plus, urljoin, urlsplit
 
 import anyio
@@ -31,8 +40,26 @@ from open_payments_sdk.utils.urls import validate_request_url
 T = TypeVar("T", bound=BaseModel)
 
 
-def _status_error(response: httpx.Response, request: httpx.Request):
-    metadata = dict(method=request.method, url=request.url, status=response.status_code)
+class _ResponseSender(Protocol):
+    def send(self, request: httpx.Request) -> httpx.Response: ...
+
+
+class _AsyncResponseSender(Protocol):
+    async def send(self, request: httpx.Request) -> httpx.Response: ...
+
+
+class _ResponseMetadata(TypedDict):
+    method: str
+    url: httpx.URL
+    status: int
+
+
+def _status_error(
+    response: httpx.Response, request: httpx.Request
+) -> HTTPError | ResponseError:
+    metadata: _ResponseMetadata = dict(
+        method=request.method, url=request.url, status=response.status_code
+    )
     if not 400 <= response.status_code < 600:
         locations = response.headers.get_list("location")
         return ResponseError(
@@ -67,7 +94,7 @@ def _status_error(response: httpx.Response, request: httpx.Request):
 
 
 @contextmanager
-def _transport_errors(request: httpx.Request):
+def _transport_errors(request: httpx.Request) -> Iterator[None]:
     """Normalize transport failures for both synchronous and awaited dispatch."""
     try:
         yield
@@ -93,7 +120,9 @@ def _transport_errors(request: httpx.Request):
         raise TransportError(method=request.method, url=request.url) from None
 
 
-def _send(client, request: httpx.Request, **options) -> httpx.Response:
+def _send(
+    client: _ResponseSender, request: httpx.Request, **options: Any
+) -> httpx.Response:
     """Normalize native and legacy injected HTTP-client failures once."""
     with _transport_errors(request):
         response = client.send(request=request, **options)
@@ -102,7 +131,9 @@ def _send(client, request: httpx.Request, **options) -> httpx.Response:
     return response
 
 
-async def _async_send(client, request: httpx.Request, **options) -> httpx.Response:
+async def _async_send(
+    client: _AsyncResponseSender, request: httpx.Request, **options: Any
+) -> httpx.Response:
     """Await one native send without retrying or swallowing cancellation."""
     with _transport_errors(request):
         response = await client.send(request=request, **options)
@@ -113,7 +144,7 @@ async def _async_send(client, request: httpx.Request, **options) -> httpx.Respon
 
 @overload
 def _request_result(
-    client,
+    client: _ResponseSender,
     request: httpx.Request,
     response_model: type[T],
     *,
@@ -123,7 +154,7 @@ def _request_result(
 
 @overload
 def _request_result(
-    client,
+    client: _ResponseSender,
     request: httpx.Request,
     response_model: None,
     *,
@@ -132,7 +163,7 @@ def _request_result(
 
 
 def _request_result(
-    client,
+    client: _ResponseSender,
     request: httpx.Request,
     response_model: type[T] | None,
     *,
@@ -152,7 +183,9 @@ def _response_result(
     expected_status: int = 200,
 ) -> T | None:
     """Apply the same status, JSON and schema contract after either kind of I/O."""
-    metadata = dict(method=request.method, url=request.url, status=response.status_code)
+    metadata: _ResponseMetadata = dict(
+        method=request.method, url=request.url, status=response.status_code
+    )
     if response.status_code != expected_status:
         raise ResponseError(**metadata, reason="unexpected_status")
     if response_model is None:
@@ -174,7 +207,7 @@ def _response_result(
 
 @overload
 async def _async_request_result(
-    client,
+    client: _AsyncResponseSender,
     request: httpx.Request,
     response_model: type[T],
     *,
@@ -184,7 +217,7 @@ async def _async_request_result(
 
 @overload
 async def _async_request_result(
-    client,
+    client: _AsyncResponseSender,
     request: httpx.Request,
     response_model: None,
     *,
@@ -193,7 +226,7 @@ async def _async_request_result(
 
 
 async def _async_request_result(
-    client,
+    client: _AsyncResponseSender,
     request: httpx.Request,
     response_model: type[T] | None,
     *,
