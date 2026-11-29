@@ -3,7 +3,7 @@ Resource Server Module
 """
 
 from logging import Logger, LoggerAdapter
-from typing import Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from open_payments_sdk.errors import ResponseError, ValidationIssue, _sdk_operation
 from open_payments_sdk.gnap_utils.security import SecurityBase
@@ -29,6 +29,12 @@ from open_payments_sdk.models.resource import (
     QuoteRequest,
 )
 from open_payments_sdk.utils.urls import UrlInput, validate_request_url
+
+if TYPE_CHECKING:
+    _Logger = Logger | LoggerAdapter[Any]
+else:
+    _Logger = Logger | LoggerAdapter
+
 
 _IncomingPaymentType = TypeVar("_IncomingPaymentType", bound=IncomingPayment)
 _OutgoingPaymentType = TypeVar("_OutgoingPaymentType", bound=OutgoingPayment)
@@ -154,9 +160,9 @@ class IncomingPayments(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: HttpClient | HttpClientProtocol,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
 
@@ -296,9 +302,9 @@ class OutgoingPayments(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: HttpClient | HttpClientProtocol,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
 
@@ -423,9 +429,9 @@ class Quotes(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: HttpClient | HttpClientProtocol,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
 

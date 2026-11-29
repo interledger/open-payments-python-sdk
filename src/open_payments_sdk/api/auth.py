@@ -4,7 +4,7 @@ Grants Module
 
 from collections.abc import Mapping
 from logging import Logger, LoggerAdapter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
@@ -31,6 +31,11 @@ from open_payments_sdk.models.auth import (
     InteractRef,
 )
 from open_payments_sdk.utils.urls import UrlInput, validate_request_url
+
+if TYPE_CHECKING:
+    _Logger = Logger | LoggerAdapter[Any]
+else:
+    _Logger = Logger | LoggerAdapter
 
 
 def _grant_request_body(
@@ -86,11 +91,11 @@ class Grants(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: HttpClient | HttpClientProtocol,
         *,
         client_wallet_address: str | None = None,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.logger = logger
         self.http_client = http_client
@@ -197,9 +202,9 @@ class AccessTokens(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: HttpClient | HttpClientProtocol,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
 

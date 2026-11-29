@@ -3,7 +3,7 @@ Shared class for making secure requests
 """
 
 from logging import Logger, LoggerAdapter
-from typing import Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 from http_message_signatures import HTTPMessageSigner, algorithms
 from http_message_signatures.exceptions import HTTPMessageSignaturesException
 from httpx import Request, RequestNotRead
@@ -15,13 +15,18 @@ from open_payments_sdk.gnap_utils.http_signatures import (
 )
 from open_payments_sdk.gnap_utils.keys import KeyManager
 
+if TYPE_CHECKING:
+    _Logger = Logger | LoggerAdapter[Any]
+else:
+    _Logger = Logger | LoggerAdapter
+
 
 class SecurityBase:
     """
     Base class to provide shared functionality for making authenticated requests
     """
 
-    def __init__(self, keyid: str, private_key: str, logger: Logger | LoggerAdapter):
+    def __init__(self, keyid: str, private_key: str, logger: _Logger) -> None:
         self.key_manager = KeyManager()
         self.hash_manager = HashManager()
         try:

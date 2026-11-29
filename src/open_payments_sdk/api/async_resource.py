@@ -1,6 +1,7 @@
 """Native asynchronous Open Payments resource operations."""
 
 from logging import Logger, LoggerAdapter
+from typing import TYPE_CHECKING, Any
 
 from open_payments_sdk.api.resource import (
     _append_url_path,
@@ -31,6 +32,11 @@ from open_payments_sdk.models.resource import (
 )
 from open_payments_sdk.utils.urls import UrlInput, validate_request_url
 
+if TYPE_CHECKING:
+    _Logger = Logger | LoggerAdapter[Any]
+else:
+    _Logger = Logger | LoggerAdapter
+
 
 class AsyncPublicIncomingPayments:
     """Unsigned incoming-payment reads without signing credentials."""
@@ -58,9 +64,9 @@ class AsyncIncomingPayments(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: AsyncHttpClientProtocol,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
 
@@ -197,9 +203,9 @@ class AsyncQuotes(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: AsyncHttpClientProtocol,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
 
@@ -260,9 +266,9 @@ class AsyncOutgoingPayments(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: AsyncHttpClientProtocol,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
 

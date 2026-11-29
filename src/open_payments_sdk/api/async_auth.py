@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from logging import Logger, LoggerAdapter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from open_payments_sdk.api.auth import _grant_request_body
 from open_payments_sdk.errors import InputError, _async_sdk_operation
@@ -22,6 +22,11 @@ from open_payments_sdk.models.auth import (
 )
 from open_payments_sdk.utils.urls import UrlInput, validate_request_url
 
+if TYPE_CHECKING:
+    _Logger = Logger | LoggerAdapter[Any]
+else:
+    _Logger = Logger | LoggerAdapter
+
 
 class AsyncGrants(SecurityBase):
     """Signed grant requests with explicit per-call continuation credentials."""
@@ -30,11 +35,11 @@ class AsyncGrants(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: AsyncHttpClientProtocol,
         *,
         client_wallet_address: str | None = None,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
         self._client_wallet_address = client_wallet_address
@@ -126,9 +131,9 @@ class AsyncAccessTokens(SecurityBase):
         self,
         keyid: str,
         private_key: str,
-        logger: Logger | LoggerAdapter,
+        logger: _Logger,
         http_client: AsyncHttpClientProtocol,
-    ):
+    ) -> None:
         super().__init__(keyid=keyid, private_key=private_key, logger=logger)
         self.http_client = http_client
 

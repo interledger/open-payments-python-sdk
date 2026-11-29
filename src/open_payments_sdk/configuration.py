@@ -1,11 +1,17 @@
 import logging
 import re
 from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from open_payments_sdk.errors import ConfigurationError
 from open_payments_sdk.http import _timeout
+
+if TYPE_CHECKING:
+    _Logger = logging.Logger | logging.LoggerAdapter[Any]
+else:
+    _Logger = logging.Logger | logging.LoggerAdapter
 
 _HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 _RESERVED_HEADERS = frozenset(
@@ -30,7 +36,7 @@ _RESERVED_HEADERS = frozenset(
 )
 
 
-def _header_value(value) -> bool:
+def _header_value(value: object) -> bool:
     return isinstance(value, str) and all(
         character == "\t" or 32 <= ord(character) <= 126 for character in value
     )
@@ -45,8 +51,8 @@ class Configuration:
         http_timeout: float | httpx.Timeout | None = 10.0,
         user_agent: str = "open-payments-sdk/python",
         headers: Mapping[str, str] | None = None,
-        logger: logging.Logger | logging.LoggerAdapter | None = None,
-    ):
+        logger: _Logger | None = None,
+    ) -> None:
         self.logging_formatter = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
         self.http_timeout = http_timeout
         self.user_agent = user_agent
@@ -61,7 +67,7 @@ class Configuration:
     ) -> tuple[
         float | httpx.Timeout | None,
         httpx.Headers,
-        logging.Logger | logging.LoggerAdapter | None,
+        _Logger | None,
     ]:
         timeout = self.http_timeout
         validated_timeout = _timeout(timeout)
