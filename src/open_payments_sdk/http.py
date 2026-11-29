@@ -256,7 +256,7 @@ _NOT_GIVEN = _NotGiven()
 
 
 class _RequestSigner(Protocol):
-    def get_auth_header(self, access_token: str) -> dict: ...
+    def get_auth_header(self, access_token: str) -> dict[str, str]: ...
 
     def set_content_digest(self, request: Request) -> Request: ...
 
@@ -516,9 +516,11 @@ def _public_request(
     if crossed_origin:
         # Never restore custom defaults after leaving the original origin.
         request.headers = httpx.Headers(
-            (name, value)
-            for name, value in request.headers.multi_items()
-            if name.lower() in ("host", "accept", "user-agent")
+            [
+                (name, value)
+                for name, value in request.headers.multi_items()
+                if name.lower() in ("host", "accept", "user-agent")
+            ]
         )
     return request
 

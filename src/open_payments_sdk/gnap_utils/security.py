@@ -37,7 +37,7 @@ class SecurityBase:
         self.private_key = private_key
         self.logger = logger
 
-    def get_auth_header(self, access_token: str) -> dict:
+    def get_auth_header(self, access_token: str) -> dict[str, str]:
         """
         Prepare Authorization GNAP header
         """
