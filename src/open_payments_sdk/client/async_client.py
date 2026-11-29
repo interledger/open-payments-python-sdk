@@ -1,6 +1,7 @@
 """Native asynchronous Open Payments client facades."""
 
 from inspect import iscoroutinefunction
+from types import TracebackType
 from typing import TypeVar
 
 import httpx
@@ -29,7 +30,7 @@ from .client import _LOGGER
 _AsyncClientType = TypeVar("_AsyncClientType", bound="_AsyncClientBase")
 
 
-def _async_callable(value) -> bool:
+def _async_callable(value: object) -> bool:
     return iscoroutinefunction(value) or iscoroutinefunction(
         getattr(value, "__call__", None)
     )
@@ -81,7 +82,12 @@ class _AsyncClientBase:
         self._session._check_open()
         return self
 
-    async def __aexit__(self, exc_type, exc_value, exc_traceback) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        exc_traceback: TracebackType | None,
+    ) -> None:
         await self.aclose()
 
 
@@ -96,7 +102,7 @@ class AsyncOpenPaymentsClient(_AsyncClientBase):
         client_wallet_address: str | None = None,
         cfg: configuration.Configuration | None = None,
         http_client: AsyncHttpClientProtocol | httpx.AsyncClient | None = None,
-    ):
+    ) -> None:
         self._initialize(cfg, http_client)
         self.client_wallet_address = client_wallet_address
         self.keyid = keyid
@@ -149,7 +155,7 @@ class AsyncUnauthenticatedClient(_AsyncClientBase):
         self,
         cfg: configuration.Configuration | None = None,
         http_client: AsyncHttpClientProtocol | httpx.AsyncClient | None = None,
-    ):
+    ) -> None:
         self._initialize(cfg, http_client)
         try:
             self._session._check_open()

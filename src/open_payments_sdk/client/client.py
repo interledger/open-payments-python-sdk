@@ -4,6 +4,7 @@ Open Payments API Client Module
 
 import logging
 from inspect import iscoroutinefunction
+from types import TracebackType
 from typing import TypeVar
 
 import httpx
@@ -72,7 +73,12 @@ class _ClientBase:
         self._session._check_open()
         return self
 
-    def __exit__(self, exc_type, exc_value, exc_traceback) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        exc_traceback: TracebackType | None,
+    ) -> None:
         self.close()
 
 
@@ -89,7 +95,7 @@ class OpenPaymentsClient(_ClientBase):
         client_wallet_address: str | None = None,
         cfg: configuration.Configuration | None = None,
         http_client: HttpClientProtocol | httpx.Client | None = None,
-    ):
+    ) -> None:
         self._initialize(cfg, http_client)
         self.client_wallet_address = client_wallet_address
         self.keyid = keyid
@@ -142,7 +148,7 @@ class UnauthenticatedClient(_ClientBase):
         self,
         cfg: configuration.Configuration | None = None,
         http_client: HttpClientProtocol | httpx.Client | None = None,
-    ):
+    ) -> None:
         self._initialize(cfg, http_client)
         try:
             self._session._check_open()
