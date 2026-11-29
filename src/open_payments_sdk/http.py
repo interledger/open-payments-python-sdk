@@ -3,10 +3,12 @@
 from contextlib import contextmanager
 from math import isfinite
 from threading import Lock
+from types import TracebackType
 from typing import (
     Any,
     Callable,
     Iterator,
+    Mapping,
     Protocol,
     Sequence,
     TypedDict,
@@ -38,6 +40,14 @@ from open_payments_sdk.utils.utils import (
 from open_payments_sdk.utils.urls import validate_request_url
 
 T = TypeVar("T", bound=BaseModel)
+
+_HeaderInput = (
+    httpx.Headers
+    | Mapping[str, str]
+    | Mapping[bytes, bytes]
+    | Sequence[tuple[str, str]]
+    | Sequence[tuple[bytes, bytes]]
+)
 
 
 class _ResponseSender(Protocol):
@@ -612,10 +622,10 @@ def _build_http_request(
     http_timeout: float | httpx.Timeout | None,
     method: str,
     url: str,
-    headers=None,
-    data=None,
-    json: dict | None = None,
-    params: dict | None = None,
+    headers: _HeaderInput | None = None,
+    data: Any = None,
+    json: dict[Any, Any] | None = None,
+    params: dict[Any, Any] | None = None,
 ) -> Request:
     timeout = _timeout(http_timeout)
     try:
@@ -641,10 +651,10 @@ class _RequestBuilder(Protocol):
         self,
         method: str,
         url: str,
-        headers=None,
-        data=None,
-        json: dict | None = None,
-        params: dict | None = None,
+        headers: _HeaderInput | None = None,
+        data: Any = None,
+        json: dict[Any, Any] | None = None,
+        params: dict[Any, Any] | None = None,
     ) -> Request: ...
 
 
@@ -673,7 +683,7 @@ class HttpClient(HttpClientProtocol):
         http_timeout: float | httpx.Timeout | None,
         *,
         client: httpx.Client | None = None,
-    ):
+    ) -> None:
         _timeout(http_timeout)
         if client is not None and not isinstance(client, httpx.Client):
             raise ConfigurationError(reason="http_client")
@@ -718,17 +728,22 @@ class HttpClient(HttpClientProtocol):
         self._check_open()
         return self
 
-    def __exit__(self, exc_type, exc_value, exc_traceback) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        exc_traceback: TracebackType | None,
+    ) -> None:
         self.close()
 
     def build_request(
         self,
         method: str,
         url: str,
-        headers=None,
-        data=None,
-        json: dict | None = None,
-        params: dict | None = None,
+        headers: _HeaderInput | None = None,
+        data: Any = None,
+        json: dict[Any, Any] | None = None,
+        params: dict[Any, Any] | None = None,
     ) -> Request:
         self._check_open()
         return _build_http_request(
@@ -765,7 +780,7 @@ class AsyncHttpClient(AsyncHttpClientProtocol):
         http_timeout: float | httpx.Timeout | None,
         *,
         client: httpx.AsyncClient | None = None,
-    ):
+    ) -> None:
         _timeout(http_timeout)
         if client is not None and not isinstance(client, httpx.AsyncClient):
             raise ConfigurationError(reason="http_client")
@@ -843,17 +858,22 @@ class AsyncHttpClient(AsyncHttpClientProtocol):
         self._check_open()
         return self
 
-    async def __aexit__(self, exc_type, exc_value, exc_traceback) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        exc_traceback: TracebackType | None,
+    ) -> None:
         await self.aclose()
 
     def build_request(
         self,
         method: str,
         url: str,
-        headers=None,
-        data=None,
-        json: dict | None = None,
-        params: dict | None = None,
+        headers: _HeaderInput | None = None,
+        data: Any = None,
+        json: dict[Any, Any] | None = None,
+        params: dict[Any, Any] | None = None,
     ) -> Request:
         self._check_open()
         return _build_http_request(
@@ -884,7 +904,7 @@ class _ClientSession(HttpClientProtocol):
         transport: HttpClientProtocol,
         headers: httpx.Headers,
         close_transport: Callable[[], None] | None = None,
-    ):
+    ) -> None:
         self._transport = transport
         self._headers = headers.copy()
         self._close_transport = close_transport
@@ -904,10 +924,10 @@ class _ClientSession(HttpClientProtocol):
         self,
         method: str,
         url: str,
-        headers=None,
-        data=None,
-        json: dict | None = None,
-        params: dict | None = None,
+        headers: _HeaderInput | None = None,
+        data: Any = None,
+        json: dict[Any, Any] | None = None,
+        params: dict[Any, Any] | None = None,
     ) -> Request:
         self._check_open()
         try:
@@ -941,7 +961,7 @@ class _AsyncClientSession(AsyncHttpClientProtocol):
         transport: AsyncHttpClientProtocol,
         headers: httpx.Headers,
         owned_transport: AsyncHttpClient | None = None,
-    ):
+    ) -> None:
         self._transport = transport
         self._headers = headers.copy()
         self._owned_transport = owned_transport
@@ -961,10 +981,10 @@ class _AsyncClientSession(AsyncHttpClientProtocol):
         self,
         method: str,
         url: str,
-        headers=None,
-        data=None,
-        json: dict | None = None,
-        params: dict | None = None,
+        headers: _HeaderInput | None = None,
+        data: Any = None,
+        json: dict[Any, Any] | None = None,
+        params: dict[Any, Any] | None = None,
     ) -> Request:
         self._check_open()
         try:
