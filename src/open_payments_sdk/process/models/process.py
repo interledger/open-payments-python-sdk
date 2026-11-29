@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from typing import Optional
+from typing import Any, Optional
 from pydantic import (
     AliasChoices,
     AnyUrl,
@@ -122,7 +122,7 @@ class PendingPayment(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def distinct_actor_names(cls, value):
+    def distinct_actor_names(cls, value: object) -> object:
         if isinstance(value, Mapping):
             for canonical, original in (("sender", "buyer"), ("recipient", "seller")):
                 if canonical in value and original in value:
@@ -147,7 +147,7 @@ class PendingPayment(BaseModel):
 
     @field_validator("buyer", "seller", mode="before")
     @classmethod
-    def evaluate_wallet_address(cls, value):
+    def evaluate_wallet_address(cls, value: object) -> object:
         if isinstance(value, BaseModel):
             value = value.model_dump()
         return value
@@ -176,17 +176,19 @@ class OpenPaymentAccount(BaseModel):
 
     @field_validator("walletAddressUrl", mode="before")
     @classmethod
-    def evaluate_wallet_address(cls, walletAddressUrl):
-        walletAddressUrl = paymentsparser.normalise_wallet_address(
+    def evaluate_wallet_address(cls, walletAddressUrl: Any) -> str:
+        wallet_address = paymentsparser.normalise_wallet_address(
             wallet_address=walletAddressUrl
         )
-        return walletAddressUrl
+        return wallet_address
 
     @field_validator("privateKey", mode="before")
     @classmethod
-    def evaluate_private_key(cls, privateKey):
-        privateKey = paymentsparser.convert_private_key_to_PEM(private_key=privateKey)
-        return privateKey
+    def evaluate_private_key(cls, privateKey: Any) -> str:
+        private_key_pem = paymentsparser.convert_private_key_to_PEM(
+            private_key=privateKey
+        )
+        return private_key_pem
 
 
 # Existing imports and isinstance checks keep the exact same class objects.
