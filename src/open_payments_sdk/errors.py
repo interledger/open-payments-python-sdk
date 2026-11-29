@@ -5,9 +5,10 @@ inspection. They can contain credentials and must not be logged indiscriminately
 """
 
 from contextlib import contextmanager
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache, wraps
-from typing import Awaitable, Callable, ParamSpec, TypeVar
+from typing import Any, Awaitable, Callable, ParamSpec, TypeVar
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -24,6 +25,8 @@ class ValidationIssue:
 
 def _safe_url(value: str | httpx.URL | None) -> str | None:
     # Paths can contain continuation secrets too: expose only the origin.
+    if value is None:
+        return None
     try:
         url = httpx.URL(value)
         if not url.is_absolute_url:
@@ -57,10 +60,10 @@ class OpenPaymentsError(Exception):
         status: int | None = None,
         code: str | None = None,
         description: str | None = None,
-        details: dict | None = None,
+        details: dict[Any, Any] | None = None,
         validation_errors: tuple[ValidationIssue, ...] = (),
         reason: str | None = None,
-    ):
+    ) -> None:
         super().__init__(f"Open Payments {self.kind} error")
         self.operation = operation
         self.method = (
@@ -85,7 +88,9 @@ class OpenPaymentsError(Exception):
         if self.status is not None:
             metadata.append(f"status={self.status}")
         suffix = f" ({', '.join(metadata)})" if metadata else ""
-        return self.args[0] + suffix
+        # The SDK constructor stores a fixed diagnostic string in args[0].
+        message: str = self.args[0]
+        return message + suffix
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({str(self)!r})"
@@ -126,16 +131,16 @@ class ResponseError(OpenPaymentsError):
 
     kind = "response"
 
-    def __init__(self, *, location: str | None = None, **metadata):
+    def __init__(self, *, location: str | None = None, **metadata: Any) -> None:
         super().__init__(**metadata)
         self.location = location
 
 
 @lru_cache(maxsize=None)
 def _schema_fields(model: type[BaseModel]) -> frozenset[str]:
-    fields = set()
+    fields: set[str] = set()
 
-    def visit(value):
+    def visit(value: object) -> None:
         if isinstance(value, dict):
             properties = value.get("properties")
             if isinstance(properties, dict):
@@ -189,7 +194,9 @@ T = TypeVar("T")
 
 
 @contextmanager
-def _operation_errors(name: str, args, kwargs):
+def _operation_errors(
+    name: str, args: tuple[object, ...], kwargs: Mapping[str, object]
+) -> Iterator[None]:
     """Attach operation metadata and sanitize model failures after either I/O path."""
     try:
         yield
