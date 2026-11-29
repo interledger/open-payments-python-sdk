@@ -8,7 +8,7 @@ from types import MappingProxyType
 import httpx
 import pytest
 import yaml
-from pydantic import AnyUrl, ValidationError
+from pydantic import AnyUrl, PrivateAttr, ValidationError
 
 from open_payments_sdk import load_private_key, verify_request_signature
 from open_payments_sdk.models.auth import (
@@ -199,6 +199,26 @@ def test_root_model_forwarding_native_inputs_copy_and_missing_attributes(
         getattr(wrapped, "missing_field")
     with pytest.raises(AttributeError):
         getattr(object.__new__(Grant), "missing_field")
+
+
+@pytest.mark.parametrize("payload", [PENDING, APPROVED])
+@pytest.mark.parametrize("peer_context", [False, True])
+def test_grant_wrapper_retains_private_state_and_forwarded_fields(
+    payload, peer_context
+):
+    class StatefulGrant(Grant):
+        _client_context: str = PrivateAttr(default="application-context")
+
+    data = copy.deepcopy(payload)
+    if peer_context:
+        data["_client_context"] = "peer-context"
+    wrapped = StatefulGrant.model_validate(data)
+    assert wrapped._client_context == "application-context"
+    wrapped._client_context = "updated-context"
+    assert wrapped._client_context == "updated-context"
+    assert wrapped.cont is wrapped.root.cont
+    assert wrapped.model_dump(mode="json") == data
+    assert copy.deepcopy(wrapped)._client_context == "updated-context"
 
 
 @pytest.mark.parametrize(

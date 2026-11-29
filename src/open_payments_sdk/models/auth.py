@@ -1,7 +1,7 @@
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from enum import Enum
 import re
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, Literal, TypeAlias, TypeVar
 from pydantic import (
     AfterValidator,
     AliasChoices,
@@ -23,7 +23,7 @@ from pydantic import (
 
 from .common import Omittable, UriString
 from .keys import Key
-from .resource import Amount
+from .resource import Amount as Amount
 
 _URI_STRING_ADAPTER = TypeAdapter(UriString)
 _AuthUri: TypeAlias = Annotated[
@@ -95,7 +95,7 @@ class _AuthModel(BaseModel):
 
     @field_validator("*", mode="before")
     @classmethod
-    def reject_explicit_null(cls, value):
+    def reject_explicit_null(cls, value: object) -> object:
         if value is None:
             raise ValueError("field may be omitted but must not be null")
         return value
@@ -215,7 +215,7 @@ class CardAuthorization(_AuthModel):
 
     @model_validator(mode="before")
     @classmethod
-    def pin_requires_working_key(cls, value):
+    def pin_requires_working_key(cls, value: object) -> object:
         if (
             isinstance(value, Mapping)
             and value.get("pinBlock") is not None
@@ -228,7 +228,7 @@ class CardAuthorization(_AuthModel):
 _RECEIVER_PATTERN = r"^(https|http)://(.+)/incoming-payments/(.+)$"
 
 
-def _receiver_uri(value):
+def _receiver_uri(value: object) -> str:
     value = _URI_STRING_ADAPTER.validate_python(value)
     if not re.search(_RECEIVER_PATTERN, value):
         raise ValueError("receiver must be an HTTP(S) incoming-payment URI")
@@ -285,10 +285,13 @@ class InteractRef(_AuthModel):
 ###################################################################################################
 
 
+_Action = TypeVar("_Action", bound=Enum)
+
+
 class _AccessModel(_AuthModel):
     @field_validator("actions", check_fields=False)
     @classmethod
-    def unique_actions(cls, value):
+    def unique_actions(cls, value: list[_Action]) -> list[_Action]:
         if len(value) != len(set(value)):
             raise ValueError("actions must contain unique values")
         return value
@@ -339,7 +342,7 @@ class AccessOutgoing(_AccessModel):
     cardAuthorization: Omittable[CardAuthorization] = Field(default=None, repr=False)
 
 
-def _access_kind(value):
+def _access_kind(value: object) -> Any:
     kind = (
         value.get("type")
         if isinstance(value, Mapping)
@@ -356,7 +359,7 @@ AccessItem: TypeAlias = Annotated[
 ]
 
 
-def _json_identity(value):
+def _json_identity(value: JsonValue) -> Hashable:
     """Compare JSON values with object order ignored and bools distinct from numbers."""
     if isinstance(value, dict):
         return (
@@ -374,7 +377,7 @@ def _json_identity(value):
     return ("string", value)
 
 
-def _unique_access(value):
+def _unique_access(value: list[AccessItem]) -> list[AccessItem]:
     identities = [_json_identity(item.model_dump(mode="json")) for item in value]
     if len(identities) != len(set(identities)):
         raise ValueError("access must contain unique entries")
@@ -436,7 +439,7 @@ class GrantRequest(_AuthModel):
 
     @model_validator(mode="before")
     @classmethod
-    def valid_request_variant(cls, value):
+    def valid_request_variant(cls, value: object) -> object:
         if isinstance(value, Mapping):
             if value.get("access_token") is None and (
                 value.get("subject") is None or value.get("interact") is None
@@ -462,7 +465,7 @@ class ReservedKeyMappingModel(_AuthModel):
 
     @model_validator(mode="before")
     @classmethod
-    def single_continue_alias(cls, values):
+    def single_continue_alias(cls, values: object) -> object:
         if isinstance(values, Mapping) and "continue" in values and "cont" in values:
             raise ValueError("supply only one of continue or cont")
         return values
@@ -478,7 +481,7 @@ class InteractionInstructionsResponse(ReservedKeyMappingModel):
 
     @model_validator(mode="before")
     @classmethod
-    def pending_only(cls, value):
+    def pending_only(cls, value: object) -> object:
         if isinstance(value, Mapping) and "access_token" in value:
             raise ValueError("pending grant must not include access_token")
         return value
@@ -494,13 +497,13 @@ class GrantResponse(ReservedKeyMappingModel):
 
     @model_validator(mode="before")
     @classmethod
-    def approved_only(cls, value):
+    def approved_only(cls, value: object) -> object:
         if isinstance(value, Mapping) and "interact" in value:
             raise ValueError("approved grant must not include interact")
         return value
 
 
-def _grant_kind(value):
+def _grant_kind(value: object) -> Literal["pending", "approved", "mixed"] | None:
     if isinstance(value, InteractionInstructionsResponse):
         return "pending"
     if isinstance(value, GrantResponse):
@@ -541,7 +544,8 @@ class Grant(RootModel[_InitialGrant]):
 
     def __getattr__(self, item: str) -> Any:
         try:
-            return super().__getattr__(item)
+            # Pydantic's dynamic attribute handler exists only at runtime.
+            return getattr(super(), "__getattr__")(item)
         except AttributeError:
             root = self.__dict__.get("root")
             if root is not None:

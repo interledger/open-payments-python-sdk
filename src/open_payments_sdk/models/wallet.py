@@ -109,7 +109,7 @@ class WalletAddress(BaseModel):
 
     @field_validator("publicName", mode="before")
     @classmethod
-    def reject_null_public_name(cls, value):
+    def reject_null_public_name(cls, value: object) -> object:
         if value is None:
             raise ValueError("publicName may be omitted but must not be null")
         return value
