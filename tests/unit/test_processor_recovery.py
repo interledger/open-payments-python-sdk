@@ -158,6 +158,49 @@ def test_restored_completion_uses_original_context_and_current_signing_credentia
     assert len(http_mock.requests) == 2
 
 
+@pytest.mark.parametrize("field", ["continue_id", "continue_url"])
+def test_completion_reuses_validated_continuation_inputs(
+    http_mock, keyid_private_key, monkeypatch, field
+):
+    state = pending_state()
+    processor = OpenPaymentsProcessor(
+        recipient=account(keyid_private_key),
+        sender=SENDER,
+        redirect_uri="https://app.example/callback/",
+        http_client=http_mock.client,
+        pending_payment=state,
+    )
+    verify_hash = processor_module.paymentsparser.verify_response_hash
+
+    def verify_then_change_state(**kwargs):
+        verified = verify_hash(**kwargs)
+        assert verified
+        if field == "continue_id":
+            state.continue_id = "unvalidated-continuation-secret"
+        else:
+            state.continue_url = AnyUrl("https://different.example/continue/changed")
+        return verified
+
+    monkeypatch.setattr(
+        processor_module.paymentsparser,
+        "verify_response_hash",
+        verify_then_change_state,
+    )
+    response = continuation_response()
+    next_continuation = response.json()["continue"]
+    http_mock.responses.extend([response, outgoing_response()])
+    payment = processor.complete_payment(INTERACT_REF, CALLBACK_HASH, state)
+
+    continuation, outgoing = http_mock.requests
+    assert str(continuation.url) == CONTINUE_URL
+    assert continuation.headers["Authorization"] == "GNAP " + CONTINUE_TOKEN
+    assert json.loads(continuation.content) == {"interact_ref": INTERACT_REF}
+    assert state.completion_started and state.outgoing_payment.id == payment.id
+    assert str(state.continue_url) == next_continuation["uri"]
+    assert state.continue_id == next_continuation["access_token"]["value"]
+    assert json.loads(outgoing.content)["quoteId"] == QUOTE_ID
+
+
 @pytest.mark.parametrize("actor", ["sender", "recipient"])
 def test_expected_wallet_mismatch_fails_before_http_or_state_changes(
     keyid_private_key, actor

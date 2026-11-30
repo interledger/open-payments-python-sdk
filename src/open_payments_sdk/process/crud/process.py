@@ -474,8 +474,8 @@ class OpenPaymentsProcessor:
         # Request a grant continuation
         grant_request = self.client.grants.post_grant_continuation_request(
             interact_ref=InteractRef(**dict(interact_ref=interact_ref)),
-            continue_uri=str(pending_payment.continue_url),
-            access_token=pending_payment.continue_id,
+            continue_uri=str(continuation),
+            access_token=token,
         )
         # Retain replacement credentials even if no payment token was issued or
         # the following creation has an uncertain outcome. Persistence is app-owned.
