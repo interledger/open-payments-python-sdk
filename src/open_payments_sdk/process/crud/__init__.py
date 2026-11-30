@@ -1,1 +1,4 @@
-from .process import OpenPaymentsProcessor  # noqa: F401
+from . import process
+from .process import OpenPaymentsProcessor
+
+__all__ = ["process", "OpenPaymentsProcessor"]

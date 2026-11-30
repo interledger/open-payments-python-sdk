@@ -1,5 +1,6 @@
 import secrets
 from threading import Lock
+from types import TracebackType
 
 import httpx
 from ulid import ULID
@@ -18,6 +19,7 @@ from ...models.auth import (
 from ...models.wallet import WalletAddress
 from ...models.resource import (
     IncomingPaymentRequest,
+    IncomingPaymentResponse,
     OutgoingPaymentRequest,
     OutgoingPayment,
     Quote,
@@ -147,7 +149,12 @@ class OpenPaymentsProcessor:
         self._check_open()
         return self
 
-    def __exit__(self, exc_type, exc_value, exc_traceback) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        exc_traceback: TracebackType | None,
+    ) -> None:
         self.close()
 
     @property
@@ -228,7 +235,7 @@ class OpenPaymentsProcessor:
             },
         )
 
-    def request_incoming_payment(self, *, amount: int | str):
+    def request_incoming_payment(self, *, amount: int | str) -> IncomingPaymentResponse:
         """Request an incoming payment for the recipient."""
         self._check_open()
         payment = self._incoming_payment_request(amount)
