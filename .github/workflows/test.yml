@@ -66,6 +66,11 @@ jobs:
           python -m poetry run python -m mypy.stubtest
           rfc3986_validator --mypy-config-file pyproject.toml
 
+      - name: Build distributions
+        run: >-
+          python -m poetry run python -m build
+          --outdir "${{ runner.temp }}/open-payments-dist"
+
       - name: Run offline tests
         run: python -m poetry run python -m pytest -ra
 
