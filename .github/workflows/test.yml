@@ -52,6 +52,20 @@ jobs:
       - name: Install dependencies
         run: python -m poetry install --no-interaction
 
+      - name: Check formatting
+        run: python -m poetry run python -m black --check src/open_payments_sdk typings
+
+      - name: Lint SDK source
+        run: python -m poetry run python -m pyflakes src/open_payments_sdk typings
+
+      - name: Check SDK types
+        run: python -m poetry run python -m mypy
+
+      - name: Check RFC3986 validator stub
+        run: >-
+          python -m poetry run python -m mypy.stubtest
+          rfc3986_validator --mypy-config-file pyproject.toml
+
       - name: Run offline tests
         run: python -m poetry run python -m pytest -ra
 
