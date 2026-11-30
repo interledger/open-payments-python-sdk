@@ -13,6 +13,7 @@ import hmac
 import re
 from datetime import timedelta
 from time import time
+from typing import Any as _Any, cast as _cast
 
 import http_sf
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -34,11 +35,15 @@ def _duplicate_key(key: str, scope: str) -> None:
     raise ValueError("Duplicate structured-field key")
 
 
-def _dictionary(value: str) -> dict:
+def _dictionary(value: str) -> dict[str, _Any]:
     if not isinstance(value, str):
         raise ValueError("Expected an ASCII structured dictionary")
-    return http_sf.parse(
-        value.encode("ascii"), tltype="dictionary", on_duplicate_key=_duplicate_key
+    # Dictionary mode fixes the outer shape; callers validate its members.
+    return _cast(
+        dict[str, _Any],
+        http_sf.parse(
+            value.encode("ascii"), tltype="dictionary", on_duplicate_key=_duplicate_key
+        ),
     )
 
 
@@ -70,7 +75,7 @@ def verify_content_digest(content: bytes, received_digest: str) -> bool:
 class OPKeyResolver(HTTPSignatureKeyResolver):
     """Resolve only the configured key ID, preserving the existing PEM API."""
 
-    def __init__(self, keyid: str, private_key: str):
+    def __init__(self, keyid: str, private_key: str) -> None:
         _key_id(keyid)
         if not isinstance(private_key, str):
             raise ValueError("private_key must be a PEM string")
@@ -92,7 +97,7 @@ class OPKeyResolver(HTTPSignatureKeyResolver):
 
 
 class _VerificationKeyResolver(HTTPSignatureKeyResolver):
-    def __init__(self, key_id: str, public_key: Ed25519PublicKey):
+    def __init__(self, key_id: str, public_key: Ed25519PublicKey) -> None:
         self.key_id = key_id
         self.public_key = public_key
 
@@ -103,14 +108,18 @@ class _VerificationKeyResolver(HTTPSignatureKeyResolver):
 
 
 class _RequestVerifier(HTTPMessageVerifier):
-    def validate_created_and_expires(self, sig_input, max_age=None):
+    def validate_created_and_expires(
+        self, sig_input: _Any, max_age: timedelta | None = None
+    ) -> None:
         # Compare Unix timestamps directly, including across local DST changes.
         now = time()
         tolerance = self.max_clock_skew.total_seconds()
         params = sig_input.params
         if (
             params["created"] > now + tolerance
-            or params["created"] + max_age.total_seconds() < now - tolerance
+            # The public verifier supplies a checked, positive max_age.
+            or params["created"] + _cast(timedelta, max_age).total_seconds()
+            < now - tolerance
             or ("expires" in params and params["expires"] < now - tolerance)
         ):
             raise InvalidSignature("Signature is outside its validity window")
@@ -134,7 +143,7 @@ def _covered_components(request: Request, body: bytes) -> set[str]:
     return required
 
 
-def _signature_parameters(params: dict) -> None:
+def _signature_parameters(params: dict[str, _Any]) -> None:
     if type(params.get("created")) is not int or params["created"] < 0:
         raise ValueError("Signature created must be an integer timestamp")
     if "expires" in params and (
