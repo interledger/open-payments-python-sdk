@@ -53,10 +53,16 @@ jobs:
         run: python -m poetry install --no-interaction
 
       - name: Check formatting
-        run: python -m poetry run python -m black --check src/open_payments_sdk typings
+        run: >-
+          python -m poetry run python -m black --check
+          src/open_payments_sdk typings scripts/check_package.py tests/typing
+          tests/unit/test_distribution.py
 
       - name: Lint SDK source
-        run: python -m poetry run python -m pyflakes src/open_payments_sdk typings
+        run: >-
+          python -m poetry run python -m pyflakes
+          src/open_payments_sdk typings scripts/check_package.py tests/typing
+          tests/unit/test_distribution.py
 
       - name: Check SDK types
         run: python -m poetry run python -m mypy
@@ -70,6 +76,11 @@ jobs:
         run: >-
           python -m poetry run python -m build
           --outdir "${{ runner.temp }}/open-payments-dist"
+
+      - name: Check installed package
+        run: >-
+          python -m poetry run python scripts/check_package.py
+          --dist-dir "${{ runner.temp }}/open-payments-dist"
 
       - name: Run offline tests
         run: python -m poetry run python -m pytest -ra
