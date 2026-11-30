@@ -22,13 +22,13 @@ from open_payments_sdk.http import (
     _NOT_GIVEN,
     _execute_request,
 )
-from open_payments_sdk.models.auth import AccessToken, Grant
+from open_payments_sdk.models.auth import AccessToken, Grant as Grant
 from open_payments_sdk.models.auth import (
     AccessTokenRotationResponse,
     AccessOutgoing,
     GrantContinueResponse,
-    GrantRequest,
-    InteractRef,
+    GrantRequest as GrantRequest,
+    InteractRef as InteractRef,
 )
 from open_payments_sdk.utils.urls import UrlInput, validate_request_url
 
