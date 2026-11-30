@@ -1,6 +1,7 @@
 import secrets
 from threading import Lock
 from types import TracebackType
+from typing import cast as _cast
 
 import httpx
 from ulid import ULID
@@ -449,12 +450,12 @@ class OpenPaymentsProcessor:
             or pending_payment.sender.id != self.sender_wallet.id
         ):
             raise ValueError("Stored payment state does not match processor wallets")
-        # First validate the interactive response hash
+        # Required-field checks above rule out absent callback hash inputs.
         if not paymentsparser.verify_response_hash(
-            incoming_payment_id=pending_payment.client_nonce,
-            finish_id=pending_payment.finish_id,
+            incoming_payment_id=_cast(str, pending_payment.client_nonce),
+            finish_id=_cast(str, pending_payment.finish_id),
             interact_ref=interact_ref,
-            auth_server_url=pending_payment.grant_endpoint,
+            auth_server_url=_cast(str, pending_payment.grant_endpoint),
             received_hash=received_hash,
         ):
             raise ValueError("Invalid interaction callback")
