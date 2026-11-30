@@ -296,7 +296,12 @@ class OpenPaymentsProcessor:
         if self._restored:
             raise ValueError("A restored payment cannot restart initiation")
         payment_request = self._incoming_payment_request(amount)
-        amount = payment_request.incomingAmount.value
+        incoming_amount = payment_request.incomingAmount
+        if incoming_amount is None:
+            raise ValueError(
+                "Incoming payment amount is required for payment initiation"
+            )
+        amount = incoming_amount.value
         with _transaction_lock:
             if (
                 self.pending_payment.client_nonce is not None
@@ -312,9 +317,7 @@ class OpenPaymentsProcessor:
             )
             self.pending_payment.client_nonce = finish.nonce
             self.pending_payment.grant_endpoint = str(self.sender_wallet.authServer)
-            self.pending_payment.incoming_amount = (
-                payment_request.incomingAmount.model_copy(deep=True)
-            )
+            self.pending_payment.incoming_amount = incoming_amount.model_copy(deep=True)
         # 1. Request incoming payment grant for the recipient
         incoming_payment_response = self.request_incoming_payment(amount=amount)
         self.pending_payment.incoming_payment = incoming_payment_response.model_copy(
@@ -379,7 +382,9 @@ class OpenPaymentsProcessor:
             interactive_response.interact.redirect
         )
         self.pending_payment.finish_id = interactive_response.interact.finish
-        return interactive_response.interact.redirect
+        # The validated pending grant guarantees this forwarded redirect's type.
+        redirect: str | AnyUrl = interactive_response.interact.redirect
+        return redirect
 
     def get_purchase_endpoint(self, *, amount: int | str) -> str | AnyUrl:
         """Compatibility alias retaining the original helper name and keyword."""

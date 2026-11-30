@@ -16,7 +16,11 @@ from open_payments_sdk import (
     verify_request_signature,
 )
 from open_payments_sdk.models.auth import Grant
-from open_payments_sdk.models.resource import IncomingPaymentResponse, Quote
+from open_payments_sdk.models.resource import (
+    IncomingPaymentRequest,
+    IncomingPaymentResponse,
+    Quote,
+)
 from open_payments_sdk.process.crud import OpenPaymentsProcessor
 from open_payments_sdk.process.models import (
     PendingIncomingPaymentTransaction,
@@ -296,6 +300,36 @@ def test_invalid_amounts_do_not_request_grants_or_claim_payment_initiation(
     assert processor.pending_payment.quote_grant is None
     assert not processor.pending_payment.completion_started
     assert len(context.http.requests) == 2
+
+
+@pytest.mark.parametrize("entrypoint", ["initiate_payment", "get_purchase_endpoint"])
+def test_missing_incoming_amount_leaves_initiation_unclaimed_and_can_be_corrected(
+    context, entrypoint, monkeypatch
+):
+    processor, http = context.processor, context.http
+    prepare_payment = processor._incoming_payment_request
+    open_ended = IncomingPaymentRequest.model_validate({"walletAddress": SELLER})
+    assert open_ended.incomingAmount is None
+    monkeypatch.setattr(
+        processor, "_incoming_payment_request", lambda amount: open_ended
+    )
+    state = processor.pending_payment
+    before = state.model_dump_json()
+
+    with pytest.raises(
+        ValueError, match="Incoming payment amount is required for payment initiation"
+    ):
+        getattr(processor, entrypoint)(amount="1000")
+    assert processor.pending_payment is state
+    assert state.model_dump_json() == before
+    assert len(http.requests) == 2
+
+    monkeypatch.setattr(processor, "_incoming_payment_request", prepare_payment)
+    http.responses.extend(payment_responses(INCOMING, QUOTE))
+    redirect = getattr(processor, entrypoint)(amount="1000")
+    assert str(redirect) == PENDING["interact"]["redirect"]
+    assert state.client_nonce and state.incoming_amount.value == AMOUNT["value"]
+    assert len(http.requests) == 7
 
 
 @pytest.mark.parametrize(
