@@ -41,6 +41,10 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
 packages = [{include = "open_payments_sdk", from = "src"}]
+include = [
+    {path = "typings/README.md", format = "sdist"},
+    {path = "typings/rfc3986_validator.pyi", format = "sdist"}
+]
 
 [tool.poetry.group.dev.dependencies]
 ipdb = "^0.13.13"
@@ -51,6 +55,7 @@ datamodel-code-generator = "^0.81.0"
 pytest = "^9.0.3"
 pyyaml = "^6.0.2"
 trio = "^0.35.0"
+mypy = "^2.4.1"
 
 [tool.poetry.group.live]
 optional = true
@@ -84,3 +89,20 @@ markers = [
     "live: requires --run-live and a configured Open Payments provider",
     "browser: requires --run-live --run-browser and browser tooling",
 ]
+
+[tool.mypy]
+files = ["src/open_payments_sdk"]
+python_version = "3.10"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "$MYPY_CONFIG_FILE_DIR/typings"
+
+[[tool.mypy.overrides]]
+# These upstream facades expose imported classes without explicit re-export aliases.
+module = ["http_message_signatures", "http_message_signatures.algorithms"]
+implicit_reexport = true
+
+[tool.pydantic-mypy]
+# Preserve the models' validated input coercion and existing alias handling.
+init_typed = false
+init_forbid_extra = false
