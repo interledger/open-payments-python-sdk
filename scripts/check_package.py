@@ -53,6 +53,7 @@ def member_path(name: str) -> PurePosixPath:
     require(
         bool(name)
         and "\\" not in name
+        and "\0" not in name
         and not path.is_absolute()
         and ".." not in path.parts
         and str(path) == name.rstrip("/"),
@@ -67,7 +68,7 @@ def archive_files(path: Path) -> dict[str, bytes]:
     if path.suffix == ".whl":
         with zipfile.ZipFile(path) as archive:
             for entry in archive.infolist():
-                name = str(member_path(entry.filename))
+                name = str(member_path(entry.orig_filename))
                 require(name not in seen, "Duplicate archive member")
                 seen.add(name)
                 require(not stat.S_ISLNK(entry.external_attr >> 16), "Archive link")

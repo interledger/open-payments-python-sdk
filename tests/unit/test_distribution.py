@@ -19,10 +19,33 @@ def test_noncanonical_members_are_rejected(tmp_path, name, kind):
     path = tmp_path / ("package.whl" if kind == "wheel" else "package.tar.gz")
     if kind == "wheel":
         with zipfile.ZipFile(path, "w") as archive:
-            archive.writestr(name, b"content")
+            entry = zipfile.ZipInfo()
+            # Keep malformed fixture names unchanged when writing on Windows.
+            entry.filename = name
+            archive.writestr(entry, b"content")
     else:
         with tarfile.open(path, "w:gz") as archive:
             archive.addfile(tarfile.TarInfo(name))
+    with pytest.raises(ValueError, match="Noncanonical"):
+        archive_files(path)
+
+
+@pytest.mark.parametrize(
+    ("name", "normalized"), [("a\\escape", "a/escape"), ("a\0escape", "a")]
+)
+def test_original_zip_names_are_checked_before_normalization(
+    tmp_path, monkeypatch, name, normalized
+):
+    path = tmp_path / "package.whl"
+    with zipfile.ZipFile(path, "w") as archive:
+        entry = zipfile.ZipInfo()
+        entry.filename = name
+        archive.writestr(entry, b"content")
+    monkeypatch.setattr(zipfile.os, "sep", "\\")
+    with zipfile.ZipFile(path) as archive:
+        entry = archive.infolist()[0]
+        assert entry.orig_filename == name
+        assert entry.filename == normalized
     with pytest.raises(ValueError, match="Noncanonical"):
         archive_files(path)
 
