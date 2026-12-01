@@ -63,6 +63,8 @@ poetry install
 
 Poetry creates or uses an isolated environment. Run project commands through `poetry run`; CI uses Poetry 2.5.2. See [managing environments](https://python-poetry.org/docs/managing-environments/) to select a different interpreter.
 
+See the [unreleased changes](https://github.com/interledger/open-payments-python-sdk/blob/main/CHANGELOG.md) and [release preparation guide](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/releasing.md) for compatibility notes, artifact checks and maintainer publication steps.
+
 ## Specifications
 
 The development contract baseline is pinned to Open Payments v1.5.1 with release, commit and SHA-256 provenance. Run `poetry run python scripts/sync_specs.py --check` to verify the local files without network access. See [specification synchronization](https://github.com/interledger/open-payments-python-sdk/blob/main/spec/README.md) for explicit restore/update commands.
