@@ -5,7 +5,7 @@ from collections import Counter
 from email import policy
 from email.parser import BytesParser
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 import re
 import shutil
 import stat
@@ -183,6 +183,20 @@ def run(
     return result
 
 
+def verify_type_source(
+    diagnostics: str, installed: PurePath, checkout: PurePath
+) -> None:
+    diagnostics = os.path.normcase(diagnostics)
+    require(
+        os.path.normcase(str(installed / "__init__.py")) in diagnostics,
+        "SDK types not loaded from installed wheel",
+    )
+    require(
+        os.path.normcase(str(checkout)) not in diagnostics,
+        "Checkout shadows installed SDK",
+    )
+
+
 def verify_consumer(project: Path, wheel: Path, expected: dict[str, bytes]) -> None:
     with tempfile.TemporaryDirectory(prefix="open-payments-consumer-") as temporary:
         work = Path(temporary).resolve()
@@ -279,14 +293,7 @@ def verify_consumer(project: Path, wheel: Path, expected: dict[str, bytes]) -> N
         ]
         for name, status in (("consumer.py", 0), ("invalid_consumer.py", 1)):
             result = run([*args, str(work / name)], work, env, status)
-            require(
-                str(site / PACKAGE / "__init__.py") in result.stderr,
-                f"SDK types not loaded from installed wheel for {name}",
-            )
-            require(
-                str(project / "src" / PACKAGE) not in result.stderr,
-                "Checkout shadows installed SDK",
-            )
+            verify_type_source(result.stderr, site / PACKAGE, project / "src" / PACKAGE)
             if status:
                 errors = [
                     line for line in result.stdout.splitlines() if ": error:" in line

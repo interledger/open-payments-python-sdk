@@ -1,13 +1,14 @@
 """Archive guards protect the distribution's explicit file allowlists."""
 
-from pathlib import Path
+import ntpath
+from pathlib import Path, PureWindowsPath
 import stat
 import tarfile
 import zipfile
 
 import pytest
 
-from scripts.check_package import archive_files, verify_archives
+from scripts.check_package import archive_files, verify_archives, verify_type_source
 
 
 @pytest.mark.parametrize(
@@ -70,3 +71,32 @@ def test_unexpected_wheel_content_is_rejected(tmp_path):
     (tmp_path / "package.tar.gz").touch()
     with pytest.raises(ValueError, match="Unexpected wheel contents"):
         verify_archives(project, tmp_path)
+
+
+def test_windows_type_source_accepts_equivalent_directory_spelling(monkeypatch):
+    monkeypatch.setattr("scripts.check_package.os.path.normcase", ntpath.normcase)
+    verify_type_source(
+        "LOG: Parsing C:\\Temp\\venv\\lib\\site-packages\\open_payments_sdk\\__init__.py",
+        PureWindowsPath("C:/Temp/venv/Lib/site-packages/open_payments_sdk"),
+        PureWindowsPath("D:/checkout/src/open_payments_sdk"),
+    )
+
+
+def test_windows_type_source_rejects_checkout_with_different_spelling(monkeypatch):
+    monkeypatch.setattr("scripts.check_package.os.path.normcase", ntpath.normcase)
+    with pytest.raises(ValueError, match="Checkout shadows"):
+        verify_type_source(
+            "LOG: Parsing C:/Temp/venv/Lib/site-packages/open_payments_sdk/__init__.py\n"
+            "LOG: Parsing d:/CHECKOUT/src/open_payments_sdk/client.py",
+            PureWindowsPath("C:/Temp/venv/Lib/site-packages/open_payments_sdk"),
+            PureWindowsPath("D:/checkout/src/open_payments_sdk"),
+        )
+
+
+def test_type_source_rejects_a_different_environment():
+    with pytest.raises(ValueError, match="SDK types not loaded"):
+        verify_type_source(
+            "LOG: Parsing /other/venv/open_payments_sdk/__init__.py",
+            Path("/consumer/venv/open_payments_sdk"),
+            Path("/checkout/src/open_payments_sdk"),
+        )
