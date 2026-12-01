@@ -61,7 +61,7 @@ def open_incoming_payment(client, wallet_address):
                 "assetScale": wallet.assetScale,
             },
             expiresAt=datetime.now(timezone.utc) + timedelta(minutes=10),
-            metadata={"description": "Open Payments SDK integration test"},
+            metadata={"description": "Open Payments Python SDK integration test"},
         )
         payment = client.incoming_payments.create(
             wallet.resourceServer, request, grant.access_token.value
