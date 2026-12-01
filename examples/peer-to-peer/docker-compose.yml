@@ -5,14 +5,12 @@ services:
       dockerfile: examples/peer-to-peer/Dockerfile
     command: python examples/peer-to-peer/callback_server.py
     ports:
-      - "3999:3999"
+      - "127.0.0.1:3999:3999"
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:3999/health"]
       interval: 2s
       timeout: 5s
       retries: 10
-    volumes:
-      - ./:/app/examples/peer-to-peer/
 
   example:
     build:
@@ -30,5 +28,9 @@ services:
       - OP_PRIVATE_KEY_PATH=/app/private.key
       - CALLBACK_SERVER_URL=http://callback-server:3999
     volumes:
-      - ../..:/app
-      - ${OP_PRIVATE_KEY_PATH}:/app/private.key:ro
+      - type: bind
+        source: "${OP_PRIVATE_KEY_PATH:?Set OP_PRIVATE_KEY_PATH to an absolute host private-key file}"
+        target: /app/private.key
+        read_only: true
+        bind:
+          create_host_path: false

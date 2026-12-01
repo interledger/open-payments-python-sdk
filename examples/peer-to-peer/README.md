@@ -68,6 +68,8 @@ docker compose run --rm --build example
 
 Compose starts `callback-server`, waits for its health check, and launches the `example` service in an interactive terminal. It publishes the relay on host port 3999. The script connects internally through `http://callback-server:3999`; open the printed interaction URL in your host browser so the redirect reaches `http://localhost:3999`.
 
+The image uses an explicit allowlist of SDK files, package metadata and the two example scripts. Rebuild it after changing the source. Compose passes `.env` values only to `example` and mounts its private key read-only; a missing host key fails instead of creating a directory. The callback relay receives no host file mounts or wallet configuration, and its published port binds to `127.0.0.1`.
+
 From the same directory, stop the relay and remove this Compose project's containers when finished:
 
 ```bash
