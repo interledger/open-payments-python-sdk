@@ -1,0 +1,168 @@
+name: Prepare and publish Python SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA at the selected main branch
+        required: true
+        type: string
+      version:
+        description: Stable SDK version matching pyproject.toml
+        required: true
+        type: string
+      publish:
+        description: Queue PyPI upload for environment approval after artifact checks
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: open-payments-sdk-pypi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'interledger/open-payments-python-sdk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RELEASE_COMMIT: ${{ inputs.commit }}
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_PUBLISH: ${{ inputs.publish }}
+      POETRY_VIRTUALENVS_CREATE: "true"
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
+    steps:
+      - name: Checkout dispatched main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify candidate CI and publication protection
+        id: candidate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/check_release.py candidate
+
+      - name: Install release tools
+        run: >-
+          python -m pip install
+          "poetry==2.5.2" "poetry-plugin-export==1.10.2" "pip-audit==2.10.1"
+
+      - name: Install locked development and optional dependencies
+        run: |
+          python -m poetry env use "${{ steps.python.outputs.python-path }}"
+          python -m poetry install --with examples,live --no-interaction
+          python -m poetry check --lock
+
+      - name: Verify source and specifications
+        run: |
+          python -m poetry run python scripts/sync_specs.py --check
+          python -m poetry run python -m black --check src/open_payments_sdk typings scripts/check_package.py scripts/check_release.py tests/typing tests/unit/test_distribution.py tests/unit/test_release.py
+          python -m poetry run python -m pyflakes src/open_payments_sdk typings scripts/check_package.py scripts/check_release.py tests/typing tests/unit/test_distribution.py tests/unit/test_release.py
+          python -m poetry run python -m mypy
+          python -m poetry run python -m mypy.stubtest rfc3986_validator --mypy-config-file pyproject.toml
+          python -m poetry run python -m pytest -ra
+
+      - name: Audit locked and runtime dependencies
+        run: |
+          mkdir "$RUNNER_TEMP/open-payments-audit"
+          python -m poetry export --all-groups --format pylock.toml --output "$RUNNER_TEMP/open-payments-audit/pylock.toml"
+          python -m pip_audit --locked --strict --progress-spinner off "$RUNNER_TEMP/open-payments-audit"
+          python -m pip_audit --strict --progress-spinner off .
+
+      - name: Build and verify distributions
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-bundle/dist"
+          python -m poetry run python -m build --outdir "$RUNNER_TEMP/release-bundle/dist"
+          python -m poetry run python scripts/check_package.py --dist-dir "$RUNNER_TEMP/release-bundle/dist"
+
+      - name: Record artifacts for approval
+        id: manifest
+        env:
+          RELEASE_CI_RUN_ID: ${{ steps.candidate.outputs.ci_run_id }}
+        run: >-
+          python scripts/check_release.py manifest
+          --dist-dir "$RUNNER_TEMP/release-bundle/dist"
+          --ci-run-id "$RELEASE_CI_RUN_ID"
+
+      - name: Retain checked distributions and manifest
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open-payments-sdk-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-bundle/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/open-payments-sdk/
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - name: Download this run's checked artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: release-bundle
+          merge-multiple: true
+          digest-mismatch: error
+
+      - name: Verify approved distribution bytes
+        env:
+          RELEASE_COMMIT: ${{ inputs.commit }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_MANIFEST_SHA256: ${{ needs.build.outputs.manifest_sha256 }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path('release-bundle')
+          manifest = root / 'release.json'
+          assert not manifest.is_symlink() and manifest.is_file(), 'Invalid manifest'
+          data = manifest.read_bytes()
+          assert hashlib.sha256(data).hexdigest() == os.environ['RELEASE_MANIFEST_SHA256'], 'Manifest changed'
+          record = json.loads(data)
+          assert record['project'] == 'open-payments-sdk', 'Wrong project'
+          assert record['commit'] == os.environ['RELEASE_COMMIT'], 'Wrong commit'
+          assert record['version'] == os.environ['RELEASE_VERSION'], 'Wrong version'
+          assert record['run_id'] == os.environ['GITHUB_RUN_ID'], 'Wrong release run'
+          stem = 'open_payments_sdk-' + record['version']
+          names = {stem + '-py3-none-any.whl', stem + '.tar.gz'}
+          assert set(record['files']) == names, 'Unexpected distribution names'
+          assert {p.name for p in root.iterdir()} == {'dist', 'release.json'}, 'Unexpected artifact files'
+          directory = root / 'dist'
+          assert directory.is_dir() and not directory.is_symlink(), 'Invalid distribution directory'
+          paths = list(directory.iterdir())
+          assert {p.name for p in paths} == names, 'Unexpected distributions'
+          for path in paths:
+              assert path.is_file() and not path.is_symlink(), 'Invalid distribution file'
+              assert hashlib.sha256(path.read_bytes()).hexdigest() == record['files'][path.name], 'Distribution changed'
+          PY
+
+      - name: Publish reviewed artifacts to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: release-bundle/dist/
+          attestations: true
+          skip-existing: false

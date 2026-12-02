@@ -55,14 +55,14 @@ jobs:
       - name: Check formatting
         run: >-
           python -m poetry run python -m black --check
-          src/open_payments_sdk typings scripts/check_package.py tests/typing
-          tests/unit/test_distribution.py
+          src/open_payments_sdk typings scripts/check_package.py scripts/check_release.py tests/typing
+          tests/unit/test_distribution.py tests/unit/test_release.py
 
       - name: Lint SDK source
         run: >-
           python -m poetry run python -m pyflakes
-          src/open_payments_sdk typings scripts/check_package.py tests/typing
-          tests/unit/test_distribution.py
+          src/open_payments_sdk typings scripts/check_package.py scripts/check_release.py tests/typing
+          tests/unit/test_distribution.py tests/unit/test_release.py
 
       - name: Check SDK types
         run: python -m poetry run python -m mypy
