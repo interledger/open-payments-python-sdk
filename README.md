@@ -88,6 +88,8 @@ poetry run python -m pytest tests/process/test_payment_flow.py -ra
 
 These scenarios use synthetic HTTP responses and a published callback-hash vector; they provide no evidence of settlement with a live provider.
 
+The [live verification record](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/live-verification.md) documents nine guide scenarios, eleven confirmed test-wallet payments, and the observed resource-server and consent-page limitations. It distinguishes those executions from the offline, API integration and Selenium browser suites.
+
 Live tests use only accounts you configure. Install their optional dependencies, copy `tests/.env.example` to `tests/.env`, and fill in the wallet and registered key values before opting in:
 
 ```bash
@@ -276,6 +278,8 @@ async def public_details():
 The async client supports asyncio and Trio, and accepts `Configuration`, a borrowed `httpx.AsyncClient`, or a caller-owned `AsyncHttpClientProtocol` with synchronous request construction and async sending. Construction performs no I/O or key loading. It snapshots configuration and preserves caller-owned transports when closed. Cached resource methods reject use after closing the facade. Finish active requests before closing, and keep each client within one backend/event loop. Cancellation propagates without retrying a read; owned cleanup follows the async transport rules below.
 
 Public incoming reads return `PublicIncomingPayment` with the required `authServer` and `methods`; `walletAddress` is not required. Resource URLs must be absolute HTTP(S) URLs, including any path prefix and opaque query data. Payment pointers and bare host/path forms are for wallet discovery. Public clients expose `client.incoming_payments.get_public(url)` and the shorter `get(url)`. Authenticated clients also expose unsigned `get_public(url)`, offer signed `get(url, access_token)` and retain `get_incoming_payment(...)`. Public reads use no access token or signature and do not fall back to a signed request.
+
+During [test-wallet verification on 2 December 2026](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/live-verification.md#get-incoming-payment-without-an-access-token), GET incoming payment without an access token returned HTTP 200 with four required response fields missing, causing `ResponseError(reason="validation", status=200)`. GET with an access token authorized for the incoming-payment `read` action validated normally. See the verification record before relying on public incoming-payment reads with that deployment.
 
 Wallet metadata and JWKS operations accept HTTP(S) URLs, payment pointers and the existing bare host/path form. `wallet.get_wallet_address(wallet_address_server_endpoint=...)` remains available, and `client.wallet_address` is an alias of `client.wallet` on all client facades. Authenticated clients use the same unsigned discovery operations. `get_keys` appends `/jwks.json` to the wallet path before any query string, preserving path prefixes and opaque query data; it does not first fetch the wallet metadata.
 

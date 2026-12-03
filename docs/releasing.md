@@ -1,6 +1,6 @@
 # Preparing a Python SDK release
 
-Use a fresh checkout of the exact reviewed commit. The release candidate must pass the eight Ubuntu/Windows Python 3.10–3.13 test jobs and dependency audit in the [CI workflow](../.github/workflows/test.yml). Review the [change log](../CHANGELOG.md), [migration guide](migration.md), platform support and any live-provider verification separately.
+Use a fresh checkout of the exact reviewed commit. The release candidate must pass the eight Ubuntu/Windows Python 3.10–3.13 test jobs and dependency audit in the [CI workflow](../.github/workflows/test.yml). Review the [change log](../CHANGELOG.md), [migration guide](migration.md), platform support and [dated live verification and provider limitations](live-verification.md) separately.
 
 Maintainers select the release version, approve the artifacts and authorize publication. Read the SDK version from `[project].version` in `pyproject.toml` or `poetry version --short`. Check the [PyPI project](https://pypi.org/project/open-payments-sdk/) and [GitHub releases](https://github.com/interledger/open-payments-python-sdk/releases) before choosing a version. Confirm publishing rights; an absent public listing does not establish ownership or reserve a name. Version changes, Git tags, GitHub releases and package uploads are separate maintainer actions.
 
