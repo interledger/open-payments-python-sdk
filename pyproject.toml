@@ -1,6 +1,6 @@
 [project]
 name = "open-payments-sdk"
-version = "0.1.0"
+version = "1.0.0"
 description = "Synchronous and asynchronous Python SDK for Open Payments"
 readme = "README.md"
 authors = [

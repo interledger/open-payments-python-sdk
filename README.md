@@ -1,7 +1,6 @@
 # Python Open Payments SDK
 
-> [!CAUTION]
-> This project is still a work in progress
+Version **1.0.0** is prepared for release and has not been published to PyPI. Use the source installation instructions below until publication is confirmed.
 
 ## Open Payments
 
@@ -63,11 +62,17 @@ poetry install
 
 Poetry creates or uses an isolated environment. Run project commands through `poetry run`; CI uses Poetry 2.5.2. See [managing environments](https://python-poetry.org/docs/managing-environments/) to select a different interpreter.
 
-See the [unreleased changes](https://github.com/interledger/open-payments-python-sdk/blob/main/CHANGELOG.md) and [release preparation guide](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/releasing.md) for compatibility notes, artifact checks and maintainer publication steps.
+See the [1.0.0 release notes](https://github.com/interledger/open-payments-python-sdk/blob/main/CHANGELOG.md) and [release preparation guide](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/releasing.md) for compatibility notes, artifact checks and maintainer publication steps.
+
+## Versioning and compatibility
+
+Starting with 1.0.0, the documented clients, resource methods, request and response models, errors, helpers and payment workflows form the supported public API, including the compatibility names listed in the [migration guide](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/migration.md). Incompatible changes to this API require a major version; compatible additions use minor versions, and fixes use patch versions. Internal implementation details are outside this compatibility policy.
+
+Validation fixes can reject input or provider responses that violate the pinned Open Payments contracts, even if an earlier SDK version accepted them. Release notes describe these corrections and any required integration changes. Provider behavior and availability remain separate from SDK API compatibility; see the [dated live verification record](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/live-verification.md).
 
 ## Specifications
 
-The development contract baseline is pinned to Open Payments v1.5.1 with release, commit and SHA-256 provenance. Run `poetry run python scripts/sync_specs.py --check` to verify the local files without network access. See [specification synchronization](https://github.com/interledger/open-payments-python-sdk/blob/main/spec/README.md) for explicit restore/update commands.
+The SDK 1.0.0 contract baseline is pinned to Open Payments v1.5.1 with release, commit and SHA-256 provenance. Run `poetry run python scripts/sync_specs.py --check` to verify the local files without network access. See [specification synchronization](https://github.com/interledger/open-payments-python-sdk/blob/main/spec/README.md) for explicit restore/update commands.
 
 Updating an existing integration? The [migration guide](https://github.com/interledger/open-payments-python-sdk/blob/main/docs/migration.md) maps supported helper names to URL-based operations and explains return-shape, validation, client-lifetime and saved-state compatibility.
 
