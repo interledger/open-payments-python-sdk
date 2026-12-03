@@ -1,6 +1,6 @@
 # Python Open Payments SDK
 
-Version **1.0.0** is prepared for release and has not been published to PyPI. Use the source installation instructions below until publication is confirmed.
+Synchronous and asynchronous Python clients for Open Payments, with typed request and response models.
 
 ## Open Payments
 

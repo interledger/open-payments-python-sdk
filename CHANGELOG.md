@@ -1,8 +1,6 @@
 # Change log
 
-## 1.0.0 (unreleased)
-
-These are the prepared release notes for 1.0.0. The package has not been published; the release date remains unset.
+## 1.0.0
 
 These changes build on the contributed payment workflows and tests in [#12](https://github.com/interledger/open-payments-python-sdk/pull/12), [#14](https://github.com/interledger/open-payments-python-sdk/pull/14) and [#15](https://github.com/interledger/open-payments-python-sdk/pull/15).
 
