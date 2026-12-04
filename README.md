@@ -23,6 +23,18 @@ The SDK requires cryptography 50.x. Upstream cryptography no longer supports Int
 
 The distribution is named `open-payments-sdk`; Python imports use `open_payments_sdk`. The SDK requires Python 3.10 or newer. CI tests Python 3.10–3.13 on Ubuntu and Windows; the cryptography platform restrictions above also apply.
 
+### Install from PyPI
+
+Install the published SDK from [PyPI](https://pypi.org/project/open-payments-sdk/) into your project's Python environment:
+
+```bash
+python -m pip install open-payments-sdk
+```
+
+To install version 1.0.0 specifically, use `python -m pip install open-payments-sdk==1.0.0`.
+
+### Install from source
+
 Install from this repository using a Python 3.10+ interpreter:
 
 ```bash

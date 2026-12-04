@@ -1,6 +1,6 @@
 # Change log
 
-## 1.0.0
+## 1.0.0 - 2026-12-04
 
 These changes build on the contributed payment workflows and tests in [#12](https://github.com/interledger/open-payments-python-sdk/pull/12), [#14](https://github.com/interledger/open-payments-python-sdk/pull/14) and [#15](https://github.com/interledger/open-payments-python-sdk/pull/15).
 
