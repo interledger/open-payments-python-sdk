@@ -84,6 +84,12 @@ def test_published_wallet_key_set_round_trips_and_verifies_rfc_signature(contain
     load_public_key(parsed.keys[0], format="jwk").verify(RFC_SIGNATURE, b"")
 
 
+def test_jwks_keeps_supported_keys_and_drops_unknown_key_types():
+    unsupported = {"kid": "rsa-key", "alg": "RS256", "kty": "RSA", "n": "abc", "e": "AQAB"}
+    parsed = JsonWebKeySet.model_validate({"keys": [JWK, unsupported]})
+    assert [key.kid for key in parsed.keys] == ["key-1"]
+
+
 def test_legacy_metadata_types_and_cross_model_conversion_are_preserved():
     key = Key(**JWK, use="sig", provider=None, nested={"keep": None})
     wallet = JsonWebKey.model_validate(key)

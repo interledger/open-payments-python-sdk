@@ -10,6 +10,7 @@ from pydantic import (
     JsonValue,
     StrictStr,
     field_validator,
+    model_validator,
 )
 
 from .common import AssetCode, AssetScale, Omittable, _uri_string
@@ -57,12 +58,31 @@ class DidDocument(BaseModel):
     pass
 
 
+def _supported_wallet_key(key: object) -> bool:
+    """Keep keys this SDK can verify. Unknown algorithms are skipped."""
+    if not isinstance(key, dict):
+        return True
+    expected = {"alg": "EdDSA", "kty": "OKP", "crv": "Ed25519"}
+    for field, value in expected.items():
+        present = key.get(field)
+        if isinstance(present, str) and present != value:
+            return False
+    return True
+
+
 class JsonWebKeySet(BaseModel):
     keys: list[JsonWebKey]
     model_config = ConfigDict(
         extra="forbid",
         hide_input_in_errors=True,
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_unsupported_keys(cls, data: object) -> object:
+        if not isinstance(data, dict) or not isinstance(data.get("keys"), list):
+            return data
+        return {**data, "keys": [key for key in data["keys"] if _supported_wallet_key(key)]}
 
 
 ###################################################################################################
